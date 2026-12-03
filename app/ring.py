@@ -3,7 +3,6 @@ import hashlib
 
 
 def h(text):
-    """64-bit position on the ring. MD5 is used for spread, not for security."""
     return int.from_bytes(hashlib.md5(text.encode()).digest()[:8], "big")
 
 

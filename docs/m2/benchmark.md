@@ -23,16 +23,3 @@ Fill this in after you run the benchmark. These numbers are the baseline for M3 
 | C | 100% read | 1962.71 | 7701 / 14431 / 21103 | n/a | 0 |
 
 Key counts per shard after the run (`GET /shards`): shard-a = 7051, shard-b = 7312
-
-## How I ran it
-```bash
-ENABLE_LOADGEN=true KEY_NAME=vockey ALLOWED_CIDR=<my ip>/32 ./scripts/deploy.sh app
-ssh -i labsuser.pem ec2-user@<LoadGenPublicIp>
-# copy benchmark/run-ycsb.sh there, then:
-COORD=<CoordinatorPrivateUrl> ./run-ycsb.sh
-```
-
-## Notes to check before trusting the numbers
-- Run each workload twice and compare. Large differences mean noise (burstable t3 CPU credits!). Record both.
-- If the Errors column is not 0, the YCSB REST binding is rejecting a status code. Check `run-*.txt` for `Return=`.
-- Tear the app stack down afterwards (`./scripts/teardown.sh app`). The Lab's spend display is not real time.

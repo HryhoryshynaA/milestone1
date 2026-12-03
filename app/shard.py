@@ -56,8 +56,7 @@ def register_forever():
     while True:
         delay = 10
         try:
-            req = urllib.request.Request(url, data=body, method="POST",
-                                         headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
             urllib.request.urlopen(req, timeout=30).read()
         except Exception as e:
             print("register failed, retrying:", e, flush=True)

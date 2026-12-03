@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
-from ring import Ring  # noqa: E402
+from ring import Ring
 
 KEYS = [f"usertable/user{i}" for i in range(20000)]
 
