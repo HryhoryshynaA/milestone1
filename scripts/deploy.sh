@@ -45,7 +45,6 @@ case "${1:-network}" in
     TARBALL="$(mktemp -d)/kv-app-$VERSION.tgz"
     tar czf "$TARBALL" --exclude=__pycache__ -C "$ROOT/app" .
     aws s3 cp "$TARBALL" "s3://$BUCKET/app/$VERSION.tgz" --only-show-errors
-    # Instances have no IAM role (the sandbox forbids creating one), so they download with a pre-signed URL.
     URL=$(aws s3 presign "s3://$BUCKET/app/$VERSION.tgz" --expires-in 43200)
     OVERRIDES=(CodeUrl="$URL" Version="$VERSION" AllowedCidr="$ALLOWED_CIDR" EnableLoadGen="${ENABLE_LOADGEN:-false}")
     [[ -n "${KEY_NAME:-}" ]] && OVERRIDES+=(KeyName="$KEY_NAME")

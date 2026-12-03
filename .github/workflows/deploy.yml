@@ -2,9 +2,6 @@ name: deploy
 on:
   push: { branches: [main] }
   workflow_dispatch:
-
-# Academy credentials are short-lived, and OIDC would need an IAM role the sandbox refuses to create (M1, task 3).
-# So: paste the three values from "AWS Details" into repo secrets at the start of every session.
 env:
   AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -12,7 +9,7 @@ env:
   REGION: us-east-1
   ALLOWED_CIDR: ${{ vars.ALLOWED_CIDR }}
   KEY_NAME: ${{ vars.KEY_NAME }}
-  ENABLE_LOADGEN: ${{ vars.ENABLE_LOADGEN }}   # leave unset to deploy without the load generator
+  ENABLE_LOADGEN: ${{ vars.ENABLE_LOADGEN }}
 
 jobs:
   test:
@@ -24,14 +21,14 @@ jobs:
       - run: pip install cfn-lint
       - run: cfn-lint infra/cfn/*.yaml
       - run: python3 -m unittest discover -s tests -v
-      - run: bash scripts/local-demo.sh        # real coordinator + 3 shards on the runner
+      - run: bash scripts/local-demo.sh
 
   infra:
     needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash scripts/deploy.sh network    # no-op when the template did not change
+      - run: bash scripts/deploy.sh network
       - run: bash scripts/deploy.sh artifacts
 
   app:

@@ -1,4 +1,3 @@
-"""Coordinator: table registry + router. Hashes table/pk onto the ring and forwards to a shard."""
 import http.client
 import json
 import os
@@ -11,8 +10,8 @@ from common import BaseHandler, serve
 from ring import Ring
 
 RING = Ring(int(os.environ.get("VNODES", "128")))
-SHARDS = {}   # shard id -> base url
-TABLES = {}   # table name -> definition (dict)
+SHARDS = {}
+TABLES = {}
 LOCK = threading.RLock()
 TABLES_FILE = os.environ.get("TABLES_FILE", "tables.json")
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -35,7 +34,6 @@ def save_tables():
 
 
 def call(base_url, method, path, body=None):
-    """HTTP call to a shard. One keep-alive connection per (thread, shard)."""
     conns = getattr(_local, "conns", None)
     if conns is None:
         conns = _local.conns = {}
@@ -63,7 +61,6 @@ def data_path(key):
 
 
 def rebalance(sources):
-    """After the ring changed, move every key that now belongs to another shard."""
     moved = 0
     for sid, url in sources:
         _, raw = call(url, "GET", "/keys")
@@ -82,7 +79,7 @@ def rebalance(sources):
 
 def add_shard(sid, url):
     with LOCK:
-        if sid in SHARDS:           # heartbeat or restart: same place on the ring, nothing moves
+        if sid in SHARDS:
             SHARDS[sid] = url
             return {"id": sid, "moved": 0, "new": False}
         before = list(SHARDS.items())
@@ -112,7 +109,7 @@ class Coordinator(BaseHandler):
             if path == "/tables":
                 return self.tables(method, raw)
             if path.startswith("/tables/"):
-                parts = path.split("/", 4)  # ['', 'tables', name, 'records', pk]
+                parts = path.split("/", 4)
                 if len(parts) == 3 and method == "GET":
                     t = TABLES.get(parts[2])
                     return self.send(200, t) if t else self.send(404, {"error": "unknown table"})
@@ -152,7 +149,7 @@ class Coordinator(BaseHandler):
     def shards(self, method, raw):
         if method == "GET":
             out = []
-            with LOCK:  # waits for a running rebalance, so the counts are consistent
+            with LOCK:
                 for sid, url in sorted(SHARDS.items()):
                     try:
                         keys = json.loads(call(url, "GET", "/count")[1])["count"]
@@ -166,7 +163,7 @@ class Coordinator(BaseHandler):
         sid, url = d.get("id", ""), d.get("url", "")
         if not re.match(r"^[a-z0-9-]{1,32}$", sid) or not url.startswith("http://"):
             return self.send(400, {"error": "need id [a-z0-9-] and an http:// url"})
-        call(url, "GET", "/health")  # shard must already be serving, else 502 and it retries
+        call(url, "GET", "/health")
         self.send(200, add_shard(sid, url))
 
     def record(self, method, table, pk, raw):

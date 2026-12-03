@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs coordinator + 3 shards on this machine. Proves: routing, spread, and rebalancing when a shard joins/leaves.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export TABLES_FILE="$(mktemp -u)"

@@ -1,4 +1,3 @@
-"""Shard node: a dumb in-memory key-value store. It knows nothing about tables or hashing."""
 import json
 import os
 import threading
@@ -15,7 +14,7 @@ LOCK = threading.Lock()
 class Shard(BaseHandler):
     def handle_any(self, method):
         try:
-            data = self.body()  # always read the body first, keeps keep-alive in sync
+            data = self.body()
             p = self.path
             if p == "/health":
                 return self.send(200, "ok")
@@ -35,9 +34,9 @@ class Shard(BaseHandler):
                         payload = STORE[key]
                     else:
                         code = 404
-                elif method == "PUT":          # upsert
+                elif method == "PUT":
                     STORE[key] = data
-                elif method == "POST":         # create only
+                elif method == "POST":
                     if key in STORE:
                         code = 409
                     else:
@@ -51,7 +50,6 @@ class Shard(BaseHandler):
 
 
 def register_forever():
-    """Tell the coordinator we exist. Repeat every 10 s so a restarted coordinator learns us again."""
     body = json.dumps({"id": os.environ["SHARD_ID"], "url": os.environ["SHARD_URL"]}).encode()
     url = os.environ["COORDINATOR_URL"] + "/shards"
     time.sleep(1)

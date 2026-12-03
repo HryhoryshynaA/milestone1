@@ -5,11 +5,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class BaseHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"  # keep-alive: no new TCP connection per request
-    disable_nagle_algorithm = True  # without this, header+body writes wait ~40 ms for a delayed ACK
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
 
     def log_message(self, *args):
-        pass  # logging every request would distort the benchmark
+        pass
 
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
