@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  KV capstone M2 - STATIC artifact bucket. Holds the app tarball the instances download at boot.
+  Own stack with DeletionPolicy Retain, because buckets are not safe to delete/recreate (ADR-0002).
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: kv
+    AllowedPattern: "^[a-z][a-z0-9-]{1,15}$"
+  EnvironmentName:
+    Type: String
+    Default: qa
+    AllowedValues: [qa, prod]
+
+Resources:
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${ProjectName}-${EnvironmentName}-artifacts-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-old-builds, Status: Enabled, ExpirationInDays: 7 }
+
+Outputs:
+  BucketName:
+    Value: !Ref ArtifactBucket

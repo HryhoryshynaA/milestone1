@@ -1,5 +1,3 @@
-#!/usr/bin/env bash
-# Asserts the spec scenarios against the LIVE stack (not against the template).
 set -euo pipefail
 export AWS_DEFAULT_REGION="${REGION:-us-east-1}"
 NETWORK_STACK=kv-network-static

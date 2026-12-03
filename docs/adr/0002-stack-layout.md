@@ -1,7 +1,5 @@
 # ADR-0002: Stack layout — separate stacks, split by *rate of change* and *deployability*
 
-- Status: accepted (M1) · Spec: `openspec/changes/m1-infrastructure-setup`
-
 ## Context
 Task 5 asks for a stack holding the network. Task 2–3 produce IAM resources the sandbox cannot
 create. Milestone 2 will add an application. The lecturer's convention (2026-09-17): name stacks
@@ -28,6 +26,10 @@ stacks are applied manually; dynamic stacks are applied by the pipeline on every
 - (+) Teardown order is explicit: dynamic → network. Rebuild order: network → dynamic.
 - (+) The expected IAM failure is an *evidence artifact* (task 3), not a broken build.
 - (−) Exports create a hard dependency; renaming an exported value requires a migration.
+
+## Evidence from the sandbox (2026-11-13)
+The IAM stack went `CREATE_FAILED → ROLLBACK_COMPLETE` (implicit deny on `iam:CreatePolicy`) while `kv-network-static` stayed `CREATE_COMPLETE` and untouched — the reason for the split, observed.
+A stack in `ROLLBACK_COMPLETE` cannot be updated, only deleted; `scripts/deploy.sh` now handles that.
 
 ## Where this lives in code
 Files `infra/cfn/network-static.yaml`, `infra/cfn/iam-readonly.yaml`; stack names in `scripts/deploy.sh` / `teardown.sh`; exports in the `Outputs:` of the network template.

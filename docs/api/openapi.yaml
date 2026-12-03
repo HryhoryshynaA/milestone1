@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: KV coordinator API
+  version: "1.0"
+  description: >-
+    Register tables, then create, read, check, update and delete records.
+    Values are opaque bytes (the request body). The partition key is the {pk} in the path.
+    Every success is HTTP 200, because YCSB's REST binding is simplest to satisfy that way (ADR-0004).
+paths:
+  /tables:
+    get: { summary: List tables, responses: { "200": { description: List of table definitions } } }
+    post:
+      summary: Register a table definition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+                description: { type: string }
+      responses:
+        "200": { description: Table registered }
+        "400": { description: Bad name }
+        "409": { description: Table already exists }
+  /tables/{table}:
+    get:
+      summary: Read one table definition
+      parameters: [{ $ref: "#/components/parameters/table" }]
+      responses: { "200": { description: Definition }, "404": { description: Unknown table } }
+  /tables/{table}/records/{pk}:
+    parameters: [{ $ref: "#/components/parameters/table" }, { $ref: "#/components/parameters/pk" }]
+    head:
+      summary: EXISTS - is there a value for this key?
+      responses: { "200": { description: Present }, "404": { description: Absent } }
+    get:
+      summary: READ - returns the stored bytes
+      responses:
+        "200": { description: The value, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { description: Absent }
+    post:
+      summary: CREATE - store the body, fail if the key already exists
+      requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { "200": { description: Created }, "409": { description: Key exists } }
+    put:
+      summary: UPDATE - store the body, create the key if missing (upsert)
+      requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses: { "200": { description: Stored } }
+    delete:
+      summary: DELETE
+      responses: { "200": { description: Deleted }, "404": { description: Absent } }
+  /shards:
+    get:
+      summary: List registered shards with their key counts
+      responses: { "200": { description: Shards } }
+    post:
+      summary: Register a shard (shards call this on start and every 10 s). A new shard triggers a rebalance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, url]
+              properties:
+                id: { type: string, pattern: "^[a-z0-9-]{1,32}$" }
+                url: { type: string, example: "http://10.42.16.10:9000" }
+      responses:
+        "200": { description: "{id, moved, new}. moved = keys migrated to the new shard" }
+        "502": { description: Shard not reachable yet, retry }
+  /shards/{id}:
+    delete:
+      summary: Remove a shard. Its keys are moved to the others first.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: "{id, moved}" }, "404": { description: Unknown shard }, "409": { description: Last shard }
+      }
+  /health:
+    get: { summary: Liveness, responses: { "200": { description: ok } } }
+components:
+  parameters:
+    table: { name: table, in: path, required: true, schema: { type: string } }
+    pk: { name: pk, in: path, required: true, schema: { type: string }, description: Partition key (URL-encoded) }

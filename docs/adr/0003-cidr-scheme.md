@@ -39,6 +39,9 @@ The template's `VpcCidr` parameter pattern forces a `/16` because the bands assu
 - (−) /24 per subnet caps a tier-AZ at 251 hosts; fine for 2 shards. Lambda ENIs/endpoint ENIs would count against it — revisit if M2 uses VPC-attached Lambda at scale.
 - (−) Bands waste address space on purpose (cheap, since private space is free).
 
+## Evidence from the sandbox (2026-11-13)
+`aws ec2 describe-vpcs` shows the default VPC `172.31.0.0/16` in the account, and the lab terminal itself has an address in it (`172.31.x.x`) — the avoided range is real. `verify.sh` confirmed 4 non-overlapping subnets `10.42.0.0/24, 10.42.1.0/24, 10.42.16.0/24, 10.42.17.0/24`, identical after a full rebuild.
+
 ## Where this lives in code
 `infra/cfn/network-static.yaml` → `VpcCidr` parameter and the four `AWS::EC2::Subnet` resources
 (`!Select [0|1|16|17, !Cidr [!GetAtt Vpc.CidrBlock, 64, 8]]`). Independent check:

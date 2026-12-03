@@ -3,9 +3,6 @@ Description: >-
   KV capstone M1 - STATIC network stack (VPC, public+private subnets, IGW, routing, NACLs,
   internal SG, S3 gateway endpoint, optional NAT). Rarely changes; apply by hand (ADR-0002).
 
-# --------------------------------------------------------------------------------------
-# Parameters: custom values at create/update time (lecture: "Parameters")
-# --------------------------------------------------------------------------------------
 Parameters:
   ProjectName:
     Type: String
@@ -31,14 +28,10 @@ Parameters:
       false = private subnets are internal-only (spec default). true = adds ~36.50 USD/month
       (NAT hourly + its public IPv4) plus 0.045 USD/GB. See docs/m1/07-budget.md.
 
-# --------------------------------------------------------------------------------------
-# Conditions (lecture: "Conditions")
-# --------------------------------------------------------------------------------------
 Conditions:
   CreateNat: !Equals [!Ref EnableNatGateway, "true"]
 
 Resources:
-  # ---------------------------------------------------------------- VPC + Internet Gateway
   Vpc:
     Type: AWS::EC2::VPC
     Properties:
@@ -62,11 +55,6 @@ Resources:
       VpcId: !Ref Vpc
       InternetGatewayId: !Ref InternetGateway
 
-  # ---------------------------------------------------------------- Subnets (ADR-0003 bands)
-  # Fn::Cidr [block, count, hostBits]: 64 x /24 slices of the /16. Index = third octet.
-  #   public  tier: indexes 0,1    -> 10.42.0.0/24, 10.42.1.0/24
-  #   private tier: indexes 16,17  -> 10.42.16.0/24, 10.42.17.0/24
-  #   data    tier: indexes 32,33  -> RESERVED for M2, intentionally not created
   PublicSubnetA:
     Type: AWS::EC2::Subnet
     Properties:
@@ -111,9 +99,6 @@ Resources:
         - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-private-b" }
         - { Key: Tier, Value: private }
 
-  # ---------------------------------------------------------------- Routing
-  # A subnet is "public" ONLY because its route table points 0.0.0.0/0 at the IGW,
-  # not because of its name.
   PublicRouteTable:
     Type: AWS::EC2::RouteTable
     Properties:
@@ -123,7 +108,7 @@ Resources:
 
   PublicDefaultRoute:
     Type: AWS::EC2::Route
-    DependsOn: InternetGatewayAttachment   # lecture: DependsOn - IGW must be attached first
+    DependsOn: InternetGatewayAttachment
     Properties:
       RouteTableId: !Ref PublicRouteTable
       DestinationCidrBlock: 0.0.0.0/0
@@ -137,7 +122,6 @@ Resources:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: { SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable }
 
-  # Private route table has only the implicit "local" route unless NAT is enabled.
   PrivateRouteTable:
     Type: AWS::EC2::RouteTable
     Properties:
@@ -153,7 +137,6 @@ Resources:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable }
 
-  # ---------------------------------------------------------------- Optional NAT (off by default)
   NatEip:
     Type: AWS::EC2::EIP
     Condition: CreateNat
@@ -168,7 +151,7 @@ Resources:
     Condition: CreateNat
     Properties:
       AllocationId: !GetAtt NatEip.AllocationId
-      SubnetId: !Ref PublicSubnetA          # NAT must live in a PUBLIC subnet
+      SubnetId: !Ref PublicSubnetA
       Tags:
         - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-nat" }
 
@@ -180,7 +163,6 @@ Resources:
       DestinationCidrBlock: 0.0.0.0/0
       NatGatewayId: !Ref NatGateway
 
-  # ---------------------------------------------------------------- Free S3 gateway endpoint
   S3GatewayEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
@@ -189,7 +171,6 @@ Resources:
       ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
       RouteTableIds: [!Ref PrivateRouteTable]
 
-  # ---------------------------------------------------------------- Network ACLs (stateless, subnet level)
   PublicNacl:
     Type: AWS::EC2::NetworkAcl
     Properties:
@@ -219,7 +200,18 @@ Resources:
       CidrBlock: 0.0.0.0/0
       PortRange: { From: 80, To: 80 }
 
-  PublicNaclInEphemeral:        # stateless => return traffic must be allowed explicitly
+  PublicNaclInSsh:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref PublicNacl
+      RuleNumber: 105
+      Protocol: 6
+      RuleAction: allow
+      Egress: false
+      CidrBlock: 0.0.0.0/0
+      PortRange: { From: 22, To: 22 }
+
+  PublicNaclInEphemeral:
     Type: AWS::EC2::NetworkAclEntry
     Properties:
       NetworkAclId: !Ref PublicNacl
@@ -265,7 +257,7 @@ Resources:
       Tags:
         - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-private-nacl" }
 
-  PrivateNaclInVpc:             # internal access only: the VPC itself may talk to us
+  PrivateNaclInVpc:
     Type: AWS::EC2::NetworkAclEntry
     Properties:
       NetworkAclId: !Ref PrivateNacl
@@ -275,7 +267,7 @@ Resources:
       Egress: false
       CidrBlock: !Ref VpcCidr
 
-  PrivateNaclInEphemeral:       # return traffic from S3 endpoint / NAT; SGs remain the tight layer
+  PrivateNaclInEphemeral:
     Type: AWS::EC2::NetworkAclEntry
     Properties:
       NetworkAclId: !Ref PrivateNacl
@@ -304,9 +296,6 @@ Resources:
     Type: AWS::EC2::SubnetNetworkAclAssociation
     Properties: { SubnetId: !Ref PrivateSubnetB, NetworkAclId: !Ref PrivateNacl }
 
-  # ---------------------------------------------------------------- Security group (stateful, instance level)
-  # Members of this SG may talk to each other and to nobody else (SG referencing itself),
-  # instead of the "allow all from the subnet CIDR" shortcut.
   InternalSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -323,9 +312,6 @@ Resources:
       SourceSecurityGroupId: !Ref InternalSecurityGroup
       Description: Members of this SG may talk to each other
 
-# --------------------------------------------------------------------------------------
-# Outputs are exported so M2 (a *dynamic* stack) can reference the network (ADR-0002)
-# --------------------------------------------------------------------------------------
 Outputs:
   VpcId:
     Value: !Ref Vpc

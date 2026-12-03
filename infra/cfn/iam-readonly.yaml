@@ -36,7 +36,6 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          # Resource "*" is unavoidable: Describe/List actions mostly do not support resource-level scoping.
           - Sid: ViewResourcesOnly
             Effect: Allow
             Resource: "*"
@@ -71,7 +70,6 @@ Resources:
               - iam:GetRolePolicy
               - servicequotas:List*
               - servicequotas:GetServiceQuota
-          # Belt and braces: an explicit Deny wins over ANY allow the principal may also hold.
           - Sid: DenyDataAndSecrets
             Effect: Deny
             Resource: "*"
@@ -87,7 +85,7 @@ Resources:
               - dynamodb:Query
               - dynamodb:Scan
               - ec2:GetPasswordData
-              - ec2:DescribeInstanceAttribute   # can return instance user-data (often contains secrets)
+              - ec2:DescribeInstanceAttribute
 
   ReadOnlyRole:
     Type: AWS::IAM::Role

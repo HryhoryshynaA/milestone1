@@ -1,0 +1,205 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  KV capstone M2 - DYNAMIC app stack: 1 coordinator (public subnet), 2 shards (private subnets),
+  optional YCSB load generator. Updated on every deploy (ADR-0002). Imports the network stack.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: kv
+    AllowedPattern: "^[a-z][a-z0-9-]{1,15}$"
+  EnvironmentName:
+    Type: String
+    Default: qa
+    AllowedValues: [qa, prod]
+  NetworkStackName:
+    Type: String
+    Default: kv-network-static
+  CodeUrl:
+    Type: String
+    Description: Pre-signed S3 URL of the app tarball (scripts/deploy.sh app creates it).
+  Version:
+    Type: String
+    Default: dev
+    Description: Git short sha, shown in tags so you can see which build is running.
+  AllowedCidr:
+    Type: String
+    AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$"
+    Description: Who may reach the coordinator (port 8000) and SSH (22). Your own IP as x.x.x.x/32. No default on purpose.
+  KeyName:
+    Type: String
+    Default: ""
+    Description: EC2 key pair for SSH (the Academy lab has "vockey"). Empty = no SSH key.
+  InstanceType:
+    Type: String
+    Default: t3.micro
+  EnableLoadGen:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Adds one instance with Java + YCSB inside the VPC, so the benchmark does not cross the internet.
+  LoadGenInstanceType:
+    Type: String
+    Default: t3.small
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  HasKey: !Not [!Equals [!Ref KeyName, ""]]
+  LoadGen: !Equals [!Ref EnableLoadGen, "true"]
+
+Resources:
+  EdgeSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Coordinator API and SSH from one trusted CIDR only
+      VpcId: { "Fn::ImportValue": !Sub "${NetworkStackName}-VpcId" }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8000, ToPort: 8000, CidrIp: !Ref AllowedCidr }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref AllowedCidr }
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-edge-sg" }
+
+  Coordinator:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref "AWS::NoValue"]
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !Select [0, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PublicSubnetIds" }]]
+          GroupSet:
+            - { "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }
+            - !Ref EdgeSecurityGroup
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-coordinator" }
+        - { Key: Version, Value: !Ref Version }
+      UserData:
+        Fn::Base64: !Sub |
+          #cloud-boothook
+          #!/bin/bash
+          mkdir -p /opt/kv /var/lib/kv
+          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
+          echo "PORT=8000" > /etc/kv.env
+          echo "TABLES_FILE=/var/lib/kv/tables.json" >> /etc/kv.env
+          cat > /etc/systemd/system/kv.service <<'EOF'
+          [Unit]
+          Description=kv coordinator
+          After=network-online.target
+          [Service]
+          EnvironmentFile=/etc/kv.env
+          ExecStart=/usr/bin/python3 /opt/kv/app/coordinator.py
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable kv
+          systemctl restart --no-block kv
+
+  ShardA:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Select [0, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PrivateSubnetIds" }]]
+      SecurityGroupIds: [{ "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }]
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-shard-a" }
+        - { Key: Version, Value: !Ref Version }
+      UserData:
+        Fn::Base64: !Sub |
+          #cloud-boothook
+          #!/bin/bash
+          mkdir -p /opt/kv
+          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
+          TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
+          echo "PORT=9000" > /etc/kv.env
+          echo "SHARD_ID=shard-a" >> /etc/kv.env
+          echo "SHARD_URL=http://$IP:9000" >> /etc/kv.env
+          echo "COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000" >> /etc/kv.env
+          cat > /etc/systemd/system/kv.service <<'EOF'
+          [Unit]
+          Description=kv shard
+          After=network-online.target
+          [Service]
+          EnvironmentFile=/etc/kv.env
+          ExecStart=/usr/bin/python3 /opt/kv/app/shard.py
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable kv
+          systemctl restart --no-block kv
+
+  ShardB:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Select [1, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PrivateSubnetIds" }]]
+      SecurityGroupIds: [{ "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }]
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-shard-b" }
+        - { Key: Version, Value: !Ref Version }
+      UserData:
+        Fn::Base64: !Sub |
+          #cloud-boothook
+          #!/bin/bash
+          mkdir -p /opt/kv
+          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
+          TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
+          echo "PORT=9000" > /etc/kv.env
+          echo "SHARD_ID=shard-b" >> /etc/kv.env
+          echo "SHARD_URL=http://$IP:9000" >> /etc/kv.env
+          echo "COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000" >> /etc/kv.env
+          cat > /etc/systemd/system/kv.service <<'EOF'
+          [Unit]
+          Description=kv shard
+          After=network-online.target
+          [Service]
+          EnvironmentFile=/etc/kv.env
+          ExecStart=/usr/bin/python3 /opt/kv/app/shard.py
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable kv
+          systemctl restart --no-block kv
+
+  LoadGen:
+    Type: AWS::EC2::Instance
+    Condition: LoadGen
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref LoadGenInstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref "AWS::NoValue"]
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !Select [1, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PublicSubnetIds" }]]
+          GroupSet:
+            - { "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }
+            - !Ref EdgeSecurityGroup
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-loadgen" }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          dnf install -y java-17-amazon-corretto-headless
+
+Outputs:
+  CoordinatorUrl:
+    Value: !Sub "http://${Coordinator.PublicIp}:8000"
+  CoordinatorPrivateUrl:
+    Value: !Sub "http://${Coordinator.PrivateIp}:8000"
+  LoadGenPublicIp:
+    Condition: LoadGen
+    Value: !GetAtt LoadGen.PublicIp

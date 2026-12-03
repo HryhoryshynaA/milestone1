@@ -1,14 +1,12 @@
-# Change: M1 — Infrastructure setup
+# Change: M1 - Infrastructure setup
 
 ## Why
-The capstone (a "light" serverless key-value store, DynamoDB-style) needs a repeatable foundation
-before any application code exists. Milestone 2 (sharding, replication, benchmark) deploys *into*
-this network, so it must be (a) correct, (b) cheap enough for the Academy credit ceiling, and
-(c) rebuildable from code alone — the sandbox session and budget are both disposable.
+The capstone needs a repeatable foundation before any application code exists. Milestone 2 deploys *into* this network, so it must be (a) correct, (b) cheap enough for the Academy credit ceiling and
+(c) rebuildable from code alone - the sandbox session and budget are both disposable.
 
 ## What changes
 - **Static network stack** `kv-network-static`: VPC, 2 public + 2 private subnets in 2 AZs, Internet
-  Gateway, route tables, NACLs, an internal security group, a free S3 gateway endpoint, and an
+  Gateway, route tables, NACLs, an internal security group, a free S3 gateway endpoint and an
   *optional* NAT gateway (off by default).
 - **IAM stack** `kv-iam-readonly`: view-only managed policy + assumable role. Delivered as IaC and
   **expected to be refused** by the sandbox (ADR-0002).
@@ -39,14 +37,3 @@ Application compute/storage (M2); flow logs; VPN/peering; NAT per AZ.
 
 ### R6 — Sandbox refusal is documented, not hidden
 - **WHEN** `cfn-lint` / `validate-template` run on the IAM template **THEN** both pass even though `create-stack` is refused.
-
-## Tasks (one per milestone task)
-- [ ] 1. LabRole dissection → `docs/m1/01-labrole-dissection.md`
-- [ ] 2. View-only policy as IaC → `infra/cfn/iam-readonly.yaml` (`ReadOnlyPolicy`)
-- [ ] 3. Assumable role as IaC → same file (`ReadOnlyRole`); explain refusal in `01-…` §6
-- [ ] 4. VPC, public + private subnets → `infra/cfn/network-static.yaml`
-- [ ] 5. Network in one IaC stack → stack `kv-network-static`
-- [ ] 6. Quota review → `docs/m1/06-quotas.md`
-- [ ] 7. Budget vs ceiling → `docs/m1/07-budget.md`
-- [ ] 8. Recreatability → `docs/m1/08-recreatability.md`
-- [ ] ADRs 0001 / 0002 / 0003 · README

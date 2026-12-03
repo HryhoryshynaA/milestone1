@@ -30,7 +30,9 @@ Allowed run time if M2 may use at most half the ceiling ($10), `$10 ÷ (monthly 
 1. **24×7 for a full month is 3–5× the $20 ceiling** in every variant. The design only fits if it is switched off most of the time (or shrunk, or made truly serverless).
 2. **The NAT gateway is the single most expensive networking decision** (~$37/month ≈ $1.2/day ≈ 6 % of the whole $20 budget *per day* if forgotten). Hence ADR-driven default `EnableNatGateway=false`; private workloads reach S3 through the **free** gateway endpoint instead.
 3. **The budget is solved by operating mode, not by shrinking the design:** run only while working. To keep M2 ≤ 50 % of the ceiling compute the allowed hours: `ceiling × 0.5 ÷ hourly cost` (e.g. $20 × 0.5 ÷ ($66.33/730 h) ≈ 110 h/month, NAT off) — this is exactly why *tear-down-and-recreate from IaC* (task 8) is a requirement, not a nicety.
-4. Alternative to evaluate in M2: genuinely serverless shards (Lambda + managed storage) have ~$0 idle cost and shift the limit from budget to **quotas** (`06-quotas.md` #7–#8).
+4. Alternative to evaluate in M2: genuinely serverless shards (Lambda + managed storage) have ~$0 idle cost and shift the limit from budget to **quotas** (`06-quotas.md` #7–#8; Lambda concurrency 1 000, API Gateway 10 000 req/s). The simulator says Lambda/DynamoDB/S3 creation is allowed, **but** a Lambda needs an execution role and role creation is denied (`01-…` §7) — resolve that first.
 5. The Lab's displayed spend is **not real-time** — keep a safety margin; stop everything at the end of each session.
 
-Ceiling confirmed from the Lab page: **$20**. `TODO(you)`: redo the table with your real node type/count once the M2 design is fixed.
+Ceiling confirmed from the Lab page: **$20**. Revisit the table when the M2 design is fixed (node type/count; see `01-…` §7 for what the sandbox allows).
+
+The network stack (M1) has **no hourly cost** without NAT: VPC, subnets, IGW, route tables, NACLs, security group and the S3 gateway endpoint are free; leaving it up between sessions is safe, a forgotten NAT is not.

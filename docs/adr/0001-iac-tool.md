@@ -1,15 +1,12 @@
 # ADR-0001: Infrastructure-as-code tool — AWS CloudFormation
-
-- Status: accepted (M1) · Date: 2026-11 · Deciders: me
 - Spec: `openspec/changes/m1-infrastructure-setup`
 
 ## Context
-Everything must be re-creatable from code (task 8) inside the AWS Academy sandbox, where I
-cannot make IAM users/roles and my credentials are short-lived session credentials. The course
-said that for the labs "either Terraform or CloudFormation" is acceptable (lecture 2026-09-03).
+Everything must be re-creatable from code inside the AWS Academy sandbox, where I
+cannot make IAM users/roles and my credentials are short-lived session credentials.
 IaC for infrastructure should be **declarative** (describe the outcome; the engine works out the
 steps) rather than imperative (bash/CLI scripts), and should be **idempotent** (apply twice ==
-apply once) — both points from the IaC lecture.
+apply once)
 
 ## Decision drivers
 1. Works with the sandbox's short-lived creds / LabRole without extra bootstrap.
@@ -36,6 +33,10 @@ deployed with `aws cloudformation deploy` (create-or-update, no-op on empty chan
 - (+) `DependsOn`, `Parameters`, `Conditions`, intrinsic functions (`Fn::Cidr`, `Fn::GetAZs`, `Fn::Sub`) used where they earn their keep.
 - (−) Not every resource is idempotent under re-apply (S3 buckets, retained resources). **The network stack contains none**, which is why it is safe to delete/recreate; anything of that kind goes into a separately managed stack later (ADR-0002).
 - (−) Locked to AWS. Accepted: the capstone *is* an AWS-native design.
+
+## Evidence from the sandbox (2026-11-13)
+- The IAM stack failure was diagnosed in seconds from the **stack event**: `iam:CreatePolicy … no identity-based policy allows …` — the debuggability driver paid off.
+- CloudFormation ran with my own session (`voclabs`) and needed no bootstrap, state bucket or extra role.
 
 ## Where this lives in code
 `infra/cfn/*.yaml`, `scripts/deploy.sh` (`aws cloudformation deploy`; optional `CFN_ROLE_ARN` makes CloudFormation act as that role).
