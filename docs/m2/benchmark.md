@@ -5,8 +5,6 @@ Fill this in after you run the benchmark. These numbers are the baseline for M3 
 ## Setup (write down EVERYTHING that could change the numbers)
 | Item | Value |
 |---|---|
-| Date / region | |
-| Git commit (`Version` tag on the instances) | |
 | Coordinator / shards / loadgen instance types | t3.micro / t3.micro x2 / t3.small (defaults) |
 | YCSB version, binding | 0.17.0, `rest` |
 | recordcount / operationcount / threads | 10000 / 20000 / 16 (script defaults) |
