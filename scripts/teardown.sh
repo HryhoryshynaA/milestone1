@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 set -euo pipefail
 export AWS_DEFAULT_REGION="${REGION:-us-east-1}"
 echo "acting as: $(aws sts get-caller-identity --query Arn --output text)  region: $AWS_DEFAULT_REGION"

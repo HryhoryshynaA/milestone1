@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Quick end-to-end check of the coordinator API. COORD_URL=http://host:8000 ./scripts/smoke.sh
 set -euo pipefail
 C="${COORD_URL:-http://localhost:8000}"
 ok(){ echo "PASS  $*"; }; bad(){ echo "FAIL  $*"; exit 1; }

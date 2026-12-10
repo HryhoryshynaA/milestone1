@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  KV capstone M2 - DYNAMIC app stack: 1 coordinator (public subnet), 2 shards (private subnets),
-  optional YCSB load generator. Updated on every deploy (ADR-0002). Imports the network stack.
+  KV capstone M3 - DYNAMIC app stack, running in Docker: 1 coordinator (public subnet), 3 storage nodes
+  (private subnets) that each host one replica of shard-a and one replica of shard-b, optional YCSB load generator.
+  Updated on every deploy (ADR-0002). Imports the network stack.
 
 Parameters:
   ProjectName:
@@ -15,13 +16,14 @@ Parameters:
   NetworkStackName:
     Type: String
     Default: kv-network-static
-  CodeUrl:
+  ImageUrl:
     Type: String
-    Description: Pre-signed S3 URL of the app tarball (scripts/deploy.sh app creates it).
+    Description: Pre-signed S3 URL of the gzipped Docker image (scripts/deploy.sh app creates it).
   Version:
     Type: String
     Default: dev
-    Description: Git short sha, shown in tags so you can see which build is running.
+    AllowedPattern: "^[a-z0-9]{1,20}$"
+    Description: Git short sha. It is the Docker image tag and shows in the instance tags.
   AllowedCidr:
     Type: String
     AllowedPattern: "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$"
@@ -33,6 +35,16 @@ Parameters:
   InstanceType:
     Type: String
     Default: t3.micro
+  ReadQuorum:
+    Type: String
+    Default: "2"
+    AllowedValues: ["1", "2", "3"]
+    Description: R. The coordinator refuses leaders whose W makes R + W <= N (N is 3). See ADR-0007.
+  WriteQuorum:
+    Type: String
+    Default: "2"
+    AllowedValues: ["1", "2", "3"]
+    Description: W, replicas (leader included) that must hold a write before it commits.
   EnableLoadGen:
     Type: String
     Default: "false"
@@ -79,100 +91,133 @@ Resources:
         - { Key: Version, Value: !Ref Version }
       UserData:
         Fn::Base64: !Sub |
-          #cloud-boothook
           #!/bin/bash
-          mkdir -p /opt/kv /var/lib/kv
-          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
-          echo "PORT=8000" > /etc/kv.env
-          echo "TABLES_FILE=/var/lib/kv/tables.json" >> /etc/kv.env
-          cat > /etc/systemd/system/kv.service <<'EOF'
-          [Unit]
-          Description=kv coordinator
-          After=network-online.target
-          [Service]
-          EnvironmentFile=/etc/kv.env
-          ExecStart=/usr/bin/python3 /opt/kv/app/coordinator.py
-          Restart=always
-          [Install]
-          WantedBy=multi-user.target
-          EOF
-          systemctl daemon-reload
-          systemctl enable kv
-          systemctl restart --no-block kv
+          exec >> /var/log/kv-boot.log 2>&1
+          set -euxo pipefail
+          command -v docker >/dev/null || dnf install -y docker
+          systemctl enable --now docker
+          until docker info >/dev/null 2>&1; do sleep 1; done
+          curl -fsSL -o /tmp/kv-image.tgz '${ImageUrl}'
+          gunzip -c /tmp/kv-image.tgz | docker load
+          rm -f /tmp/kv-image.tgz
+          docker tag kv-app:${Version} kv-app:current
+          mkdir -p /var/lib/kv/coordinator
+          docker rm -f coordinator >/dev/null 2>&1 || true
+          docker run -d --name coordinator --restart unless-stopped --network host \
+            -v /var/lib/kv/coordinator:/data -e PORT=8000 -e TABLES_FILE=/data/tables.json \
+            -e READ_QUORUM=${ReadQuorum} \
+            kv-app:current python3 coordinator.py
 
-  ShardA:
+  Node1:
     Type: AWS::EC2::Instance
     Properties:
       ImageId: !Ref LatestAmiId
       InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref "AWS::NoValue"]
       SubnetId: !Select [0, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PrivateSubnetIds" }]]
       SecurityGroupIds: [{ "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }]
       Tags:
-        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-shard-a" }
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-node1" }
         - { Key: Version, Value: !Ref Version }
       UserData:
         Fn::Base64: !Sub |
-          #cloud-boothook
           #!/bin/bash
-          mkdir -p /opt/kv
-          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
+          exec >> /var/log/kv-boot.log 2>&1
+          set -euxo pipefail
+          command -v docker >/dev/null || dnf install -y docker
+          systemctl enable --now docker
+          until docker info >/dev/null 2>&1; do sleep 1; done
+          curl -fsSL -o /tmp/kv-image.tgz '${ImageUrl}'
+          gunzip -c /tmp/kv-image.tgz | docker load
+          rm -f /tmp/kv-image.tgz
+          docker tag kv-app:${Version} kv-app:current
           TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
           IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
-          echo "PORT=9000" > /etc/kv.env
-          echo "SHARD_ID=shard-a" >> /etc/kv.env
-          echo "SHARD_URL=http://$IP:9000" >> /etc/kv.env
-          echo "COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000" >> /etc/kv.env
-          cat > /etc/systemd/system/kv.service <<'EOF'
-          [Unit]
-          Description=kv shard
-          After=network-online.target
-          [Service]
-          EnvironmentFile=/etc/kv.env
-          ExecStart=/usr/bin/python3 /opt/kv/app/shard.py
-          Restart=always
-          [Install]
-          WantedBy=multi-user.target
-          EOF
-          systemctl daemon-reload
-          systemctl enable kv
-          systemctl restart --no-block kv
+          run() {
+            mkdir -p /var/lib/kv/$1
+            docker rm -f $1 >/dev/null 2>&1 || true
+            docker run -d --name $1 --restart unless-stopped --network host -v /var/lib/kv/$1:/data \
+              -e SHARD=$2 -e REPLICA_ID=$1 -e PORT=$3 -e ROLE=$4 -e SELF_URL=http://$IP:$3 \
+              -e COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000 \
+              -e WRITE_QUORUM=${WriteQuorum} -e REPLICATION_FACTOR=3 -e DATA_DIR=/data \
+              kv-app:current python3 replica.py
+          }
+          run a1 shard-a 9001 leader
+          run b3 shard-b 9002 follower
 
-  ShardB:
+  Node2:
     Type: AWS::EC2::Instance
     Properties:
       ImageId: !Ref LatestAmiId
       InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref "AWS::NoValue"]
       SubnetId: !Select [1, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PrivateSubnetIds" }]]
       SecurityGroupIds: [{ "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }]
       Tags:
-        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-shard-b" }
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-node2" }
         - { Key: Version, Value: !Ref Version }
       UserData:
         Fn::Base64: !Sub |
-          #cloud-boothook
           #!/bin/bash
-          mkdir -p /opt/kv
-          curl -fsSL -o /tmp/app.tgz '${CodeUrl}' && rm -rf /opt/kv/new && mkdir /opt/kv/new && tar xzf /tmp/app.tgz -C /opt/kv/new && rm -rf /opt/kv/app && mv /opt/kv/new /opt/kv/app
+          exec >> /var/log/kv-boot.log 2>&1
+          set -euxo pipefail
+          command -v docker >/dev/null || dnf install -y docker
+          systemctl enable --now docker
+          until docker info >/dev/null 2>&1; do sleep 1; done
+          curl -fsSL -o /tmp/kv-image.tgz '${ImageUrl}'
+          gunzip -c /tmp/kv-image.tgz | docker load
+          rm -f /tmp/kv-image.tgz
+          docker tag kv-app:${Version} kv-app:current
           TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
           IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
-          echo "PORT=9000" > /etc/kv.env
-          echo "SHARD_ID=shard-b" >> /etc/kv.env
-          echo "SHARD_URL=http://$IP:9000" >> /etc/kv.env
-          echo "COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000" >> /etc/kv.env
-          cat > /etc/systemd/system/kv.service <<'EOF'
-          [Unit]
-          Description=kv shard
-          After=network-online.target
-          [Service]
-          EnvironmentFile=/etc/kv.env
-          ExecStart=/usr/bin/python3 /opt/kv/app/shard.py
-          Restart=always
-          [Install]
-          WantedBy=multi-user.target
-          EOF
-          systemctl daemon-reload
-          systemctl enable kv
-          systemctl restart --no-block kv
+          run() {
+            mkdir -p /var/lib/kv/$1
+            docker rm -f $1 >/dev/null 2>&1 || true
+            docker run -d --name $1 --restart unless-stopped --network host -v /var/lib/kv/$1:/data \
+              -e SHARD=$2 -e REPLICA_ID=$1 -e PORT=$3 -e ROLE=$4 -e SELF_URL=http://$IP:$3 \
+              -e COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000 \
+              -e WRITE_QUORUM=${WriteQuorum} -e REPLICATION_FACTOR=3 -e DATA_DIR=/data \
+              kv-app:current python3 replica.py
+          }
+          run a2 shard-a 9001 follower
+          run b1 shard-b 9002 leader
+
+  Node3:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref "AWS::NoValue"]
+      SubnetId: !Select [0, !Split [",", { "Fn::ImportValue": !Sub "${NetworkStackName}-PrivateSubnetIds" }]]
+      SecurityGroupIds: [{ "Fn::ImportValue": !Sub "${NetworkStackName}-InternalSgId" }]
+      Tags:
+        - { Key: Name, Value: !Sub "${ProjectName}-${EnvironmentName}-node3" }
+        - { Key: Version, Value: !Ref Version }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          exec >> /var/log/kv-boot.log 2>&1
+          set -euxo pipefail
+          command -v docker >/dev/null || dnf install -y docker
+          systemctl enable --now docker
+          until docker info >/dev/null 2>&1; do sleep 1; done
+          curl -fsSL -o /tmp/kv-image.tgz '${ImageUrl}'
+          gunzip -c /tmp/kv-image.tgz | docker load
+          rm -f /tmp/kv-image.tgz
+          docker tag kv-app:${Version} kv-app:current
+          TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
+          run() {
+            mkdir -p /var/lib/kv/$1
+            docker rm -f $1 >/dev/null 2>&1 || true
+            docker run -d --name $1 --restart unless-stopped --network host -v /var/lib/kv/$1:/data \
+              -e SHARD=$2 -e REPLICA_ID=$1 -e PORT=$3 -e ROLE=$4 -e SELF_URL=http://$IP:$3 \
+              -e COORDINATOR_URL=http://${Coordinator.PrivateIp}:8000 \
+              -e WRITE_QUORUM=${WriteQuorum} -e REPLICATION_FACTOR=3 -e DATA_DIR=/data \
+              kv-app:current python3 replica.py
+          }
+          run a3 shard-a 9001 follower
+          run b2 shard-b 9002 follower
 
   LoadGen:
     Type: AWS::EC2::Instance

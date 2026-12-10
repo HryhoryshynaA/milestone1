@@ -1,0 +1,10 @@
+.git
+.github
+docs
+tests
+infra
+scripts
+benchmark
+results
+*.pem
+**/__pycache__

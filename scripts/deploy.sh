@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 set -euo pipefail
 export AWS_DEFAULT_REGION="${REGION:-us-east-1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,15 +39,21 @@ case "${1:-network}" in
       --no-fail-on-empty-changeset ${ROLE[@]+"${ROLE[@]}"} ;;
   app)
     : "${ALLOWED_CIDR:?set ALLOWED_CIDR=<your public ip>/32}"
+    command -v docker >/dev/null || { echo "docker is required to build the image (install Docker Desktop, or deploy through the pipeline)"; exit 1; }
     fresh_stack kv-app-dynamic
     BUCKET=$(aws cloudformation describe-stacks --stack-name kv-artifacts-static \
       --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
     VERSION="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || date +%s)"
-    TARBALL="$(mktemp -d)/kv-app-$VERSION.tgz"
-    tar czf "$TARBALL" --exclude=__pycache__ -C "$ROOT/app" .
-    aws s3 cp "$TARBALL" "s3://$BUCKET/app/$VERSION.tgz" --only-show-errors
-    URL=$(aws s3 presign "s3://$BUCKET/app/$VERSION.tgz" --expires-in 43200)
-    OVERRIDES=(CodeUrl="$URL" Version="$VERSION" AllowedCidr="$ALLOWED_CIDR" EnableLoadGen="${ENABLE_LOADGEN:-false}")
+    # The instances are x86_64. --platform matters on an Apple Silicon Mac, which would build arm64 by default.
+    docker build --platform linux/amd64 -t "kv-app:$VERSION" "$ROOT"
+    TARBALL="$(mktemp -d)/kv-image-$VERSION.tgz"
+    docker save "kv-app:$VERSION" | gzip > "$TARBALL"
+    aws s3 cp "$TARBALL" "s3://$BUCKET/images/$VERSION.tgz" --only-show-errors
+    # Instances have no IAM role (the sandbox forbids creating one) and no internet access to a registry,
+    # so they download the image with a pre-signed S3 URL and run `docker load`.
+    URL=$(aws s3 presign "s3://$BUCKET/images/$VERSION.tgz" --expires-in 43200)
+    OVERRIDES=(ImageUrl="$URL" Version="$VERSION" AllowedCidr="$ALLOWED_CIDR" EnableLoadGen="${ENABLE_LOADGEN:-false}"
+               ReadQuorum="${READ_QUORUM:-2}" WriteQuorum="${WRITE_QUORUM:-2}")
     [[ -n "${KEY_NAME:-}" ]] && OVERRIDES+=(KeyName="$KEY_NAME")
     aws cloudformation deploy --stack-name kv-app-dynamic \
       --template-file "$ROOT/infra/cfn/app-dynamic.yaml" \

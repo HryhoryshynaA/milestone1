@@ -6,6 +6,7 @@ info:
     Register tables, then create, read, check, update and delete records.
     Values are opaque bytes (the request body). The partition key is the {pk} in the path.
     Every success is HTTP 200, because YCSB's REST binding is simplest to satisfy that way (ADR-0004).
+    M3: writes go to the shard's leader; reads ask R replicas and return the newest version (header X-Version, ADR-0007).
 paths:
   /tables:
     get: { summary: List tables, responses: { "200": { description: List of table definitions } } }
@@ -36,14 +37,15 @@ paths:
       summary: EXISTS - is there a value for this key?
       responses: { "200": { description: Present }, "404": { description: Absent } }
     get:
-      summary: READ - returns the stored bytes
+      summary: READ - quorum read, returns the newest version among R replicas
       responses:
-        "200": { description: The value, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "503": { description: Fewer than R replicas answered }
+        "200": { description: The value (header X-Version = log offset of the last write), content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         "404": { description: Absent }
     post:
       summary: CREATE - store the body, fail if the key already exists
       requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
-      responses: { "200": { description: Created }, "409": { description: Key exists } }
+      responses: { "200": { description: Created and committed on W replicas }, "409": { description: Key exists }, "503": { description: Not acknowledged by W replicas } }
     put:
       summary: UPDATE - store the body, create the key if missing (upsert)
       requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
@@ -51,31 +53,43 @@ paths:
     delete:
       summary: DELETE
       responses: { "200": { description: Deleted }, "404": { description: Absent } }
-  /shards:
-    get:
-      summary: List registered shards with their key counts
-      responses: { "200": { description: Shards } }
+  /replicas:
     post:
-      summary: Register a shard (shards call this on start and every 10 s). A new shard triggers a rebalance.
+      summary: >-
+        A replica registers itself (on start and every 3 s). A shard joins the hash ring when it has a leader and
+        at least W replicas, and that triggers a rebalance. Refused with 400 if R + W <= N.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [id, url]
+              required: [shard, id, url, role]
               properties:
-                id: { type: string, pattern: "^[a-z0-9-]{1,32}$" }
-                url: { type: string, example: "http://10.42.16.10:9000" }
+                shard: { type: string, example: shard-a }
+                id: { type: string, example: a1 }
+                url: { type: string, example: "http://10.42.16.10:9001" }
+                role: { type: string, enum: [leader, follower] }
+                w: { type: integer, example: 2 }
+                n: { type: integer, example: 3 }
       responses:
-        "200": { description: "{id, moved, new}. moved = keys migrated to the new shard" }
-        "502": { description: Shard not reachable yet, retry }
+        "200": { description: "{moved}" }
+        "400": { description: Bad body, or R + W <= N }
+        "410": { description: The shard was removed }
+  /shards:
+    get:
+      summary: Shards with their replicas, key count, and each replica's applied log offset and read counter
+      responses: { "200": { description: Shards } }
+  /shards/{id}/replicas:
+    get:
+      summary: The replicas of one shard (a leader uses this to find its followers)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Replicas }, "404": { description: Unknown shard } }
   /shards/{id}:
     delete:
-      summary: Remove a shard. Its keys are moved to the others first.
+      summary: Remove a shard. Its keys are moved to the others first (through the leaders).
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: "{id, moved}" }, "404": { description: Unknown shard }, "409": { description: Last shard }
-      }
+      responses: { "200": { description: "{id, moved}" }, "404": { description: Unknown shard }, "409": { description: Last shard } }
   /health:
     get: { summary: Liveness, responses: { "200": { description: ok } } }
 components:
