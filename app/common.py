@@ -1,35 +1,40 @@
-"""Tiny HTTP helpers shared by coordinator and replicas. Standard library only (ADR-0004)."""
 import http.client
 import json
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+import obs
+
 
 class BaseHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"   # keep-alive: no new TCP connection per request
-    disable_nagle_algorithm = True  # without this, header+body writes wait ~40 ms for a delayed ACK
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
 
     def log_message(self, *args):
-        pass  # logging every request would distort the benchmark
+        pass
+
+    trace = "-"
+    status = 0
 
     def body(self):
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
-            return self._read_chunked()   # Java's HttpClient (YCSB) sends bodies like this
+            return self._read_chunked()
         n = int(self.headers.get("Content-Length") or 0)
         return self.rfile.read(n) if n else b""
 
     def _read_chunked(self):
         data = b""
         while True:
-            size = int(self.rfile.readline(1024).split(b";")[0].strip() or b"0", 16)   # chunk size in hex
+            size = int(self.rfile.readline(1024).split(b";")[0].strip() or b"0", 16)
             if size == 0:
-                while self.rfile.readline(1024).strip():   # skip trailers up to the empty line
+                while self.rfile.readline(1024).strip():
                     pass
                 return data
             data += self.rfile.read(size)
-            self.rfile.readline(4)                         # the CRLF after each chunk
+            self.rfile.readline(4)
 
     def send(self, code, data=b"", headers=None):
         ctype = "application/octet-stream"
@@ -37,7 +42,9 @@ class BaseHandler(BaseHTTPRequestHandler):
             data, ctype = json.dumps(data).encode(), "application/json"
         elif isinstance(data, str):
             data, ctype = data.encode(), "text/plain"
+        self.status = code
         self.send_response(code)
+        self.send_header("X-Trace-Id", self.trace)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         for k, v in (headers or {}).items():
@@ -46,11 +53,43 @@ class BaseHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def do_GET(self): self.handle_any("GET")
-    def do_HEAD(self): self.handle_any("HEAD")
-    def do_POST(self): self.handle_any("POST")
-    def do_PUT(self): self.handle_any("PUT")
-    def do_DELETE(self): self.handle_any("DELETE")
+    def dispatch(self, method):
+        self.trace = self.headers.get("X-Trace-Id") or obs.new_trace_id()
+        if self.path == "/metrics":
+            return self.send(200, obs.render())
+        start = time.time()
+        self.status = 500
+        try:
+            self.handle_any(method)
+        finally:
+            took = time.time() - start
+            if self.path != "/health":
+                route = obs.route_of(self.path)
+                obs.observe(method, route, self.status, took)
+                if obs.ACCESS_LOG or self.status >= 500:
+                    obs.log(
+                        "request",
+                        self.trace,
+                        method=method,
+                        route=route,
+                        status=self.status,
+                        ms=round(took * 1000, 2)
+                    )
+
+    def do_GET(self):
+        self.dispatch("GET")
+
+    def do_HEAD(self):
+        self.dispatch("HEAD")
+
+    def do_POST(self):
+        self.dispatch("POST")
+
+    def do_PUT(self):
+        self.dispatch("PUT")
+
+    def do_DELETE(self):
+        self.dispatch("DELETE")
 
 
 class Server(ThreadingHTTPServer):
@@ -63,14 +102,11 @@ def serve(handler, port):
 
 
 class Client:
-    """HTTP client with one keep-alive connection per (thread, server)."""
-
     def __init__(self, timeout=3):
         self.timeout = timeout
         self._local = threading.local()
 
-    def request(self, base_url, method, path, body=None):
-        """Returns (status, lower-case headers dict, body bytes). Raises OSError if the server is unreachable."""
+    def request(self, base_url, method, path, body=None, headers=None):
         conns = getattr(self._local, "conns", None)
         if conns is None:
             conns = self._local.conns = {}
@@ -79,17 +115,21 @@ class Client:
             reused = c is not None and c.sock is not None
             if c is None:
                 u = urlsplit(base_url)
-                c = conns[base_url] = http.client.HTTPConnection(u.hostname, u.port, timeout=self.timeout)
+                c = conns[base_url] = http.client.HTTPConnection(
+                    u.hostname,
+                    u.port,
+                    timeout=self.timeout
+                )
             try:
                 if c.sock is None:
                     c.connect()
                     c.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                c.request(method, path, body=body)
+                c.request(method, path, body=body, headers=headers or {})
                 r = c.getresponse()
                 data = r.read()
                 return r.status, {k.lower(): v for k, v in r.getheaders()}, data
             except (OSError, http.client.HTTPException):
                 c.close()
                 conns.pop(base_url, None)
-                if attempt or not reused:   # retry once only if an old keep-alive connection went stale
+                if attempt or not reused:
                     raise

@@ -1,18 +1,16 @@
-"""Consistent hash ring with virtual nodes (ADR-0005)."""
 import bisect
 import hashlib
 
 
 def h(text):
-    """64-bit position on the ring. MD5 is used for spread, not for security."""
     return int.from_bytes(hashlib.md5(text.encode()).digest()[:8], "big")
 
 
 class Ring:
     def __init__(self, vnodes=128):
         self.vnodes = vnodes
-        self._owner = {}    # ring position -> shard id
-        self._points = []   # sorted ring positions
+        self._owner = {}
+        self._points = []
 
     def add(self, shard_id):
         for i in range(self.vnodes):
@@ -24,7 +22,6 @@ class Ring:
         self._points = sorted(self._owner)
 
     def get(self, key):
-        """The shard that owns key: first ring point clockwise from hash(key)."""
         if not self._points:
             raise LookupError("no shards registered")
         i = bisect.bisect(self._points, h(key)) % len(self._points)

@@ -1,7 +1,3 @@
-"""One replica of one shard.
-ROLE=leader : takes the writes, appends them to its log, ships the log to followers, waits for W acks.
-ROLE=follower: applies the log entries the leader sends, in order. Serves reads.
-Every replica keeps the log in a file, so it survives a restart (ADR-0009)."""
 import base64
 import json
 import os
@@ -9,6 +5,7 @@ import threading
 import time
 from urllib.parse import unquote
 
+import obs
 from common import BaseHandler, Client, serve
 
 SHARD = os.environ.get("SHARD", "shard-a")
@@ -17,59 +14,59 @@ ROLE = os.environ.get("ROLE", "follower")
 PORT = int(os.environ.get("PORT", "9000"))
 SELF_URL = os.environ.get("SELF_URL", f"http://127.0.0.1:{PORT}")
 COORD = os.environ.get("COORDINATOR_URL", "")
-W = int(os.environ.get("WRITE_QUORUM", "2"))             # replicas that must hold a write before it commits
-N = int(os.environ.get("REPLICATION_FACTOR", "3"))       # replicas per shard
+W = int(os.environ.get("WRITE_QUORUM", "2"))
+N = int(os.environ.get("REPLICATION_FACTOR", "3"))
 DATA_DIR = os.environ.get("DATA_DIR", "./data")
 FSYNC = os.environ.get("FSYNC", "1") == "1"
 COMMIT_TIMEOUT = float(os.environ.get("COMMIT_TIMEOUT", "5"))
 BATCH = 500
+obs.SERVICE = os.environ.get("SERVICE_NAME", RID)
 
 
-def encode(o, k, v):
-    return json.dumps({"o": o, "k": k, "v": None if v is None else base64.b64encode(v).decode()})
+def encode(o, k, v, t=0, w=""):
+    return json.dumps({"o": o, "k": k, "v": None if v is None else base64.b64encode(v).decode(), "t": t, "w": w})
 
 
 def decode(e):
-    return e["o"], e["k"], None if e["v"] is None else base64.b64decode(e["v"])
+    return e["o"], e["k"], None if e["v"] is None else base64.b64decode(e["v"]), e.get("t", 0), e.get("w", "")
 
 
 class State:
-    """The log (list + file) and the key map built from it."""
 
     def __init__(self, data_dir, fsync=True):
         os.makedirs(data_dir, exist_ok=True)
         self.path = os.path.join(data_dir, "log.jsonl")
         self.fsync = fsync
-        self.log = []     # self.log[i] is the entry with offset i+1: (offset, key, value or None)
-        self.store = {}   # key -> (version, value or None). None = deleted (a tombstone keeps the version)
+        self.log = []
+        self.store = {}
+        self.stamps = {}
         self._recover()
         self.file = open(self.path, "ab")
 
     def _recover(self):
-        """Rebuild memory from the file. A half-written last line (crash) is cut off."""
         if not os.path.exists(self.path):
             return
         good = 0
         with open(self.path, "rb") as f:
             for line in f:
                 try:
-                    o, k, v = decode(json.loads(line))
+                    o, k, v, t, w = decode(json.loads(line))
                     if not line.endswith(b"\n") or o != len(self.log) + 1:
                         raise ValueError("bad line")
                 except (ValueError, KeyError, TypeError):
                     break
-                self._apply(o, k, v)
+                self._apply(o, k, v, t, w)
                 good += len(line)
         if good != os.path.getsize(self.path):
             with open(self.path, "r+b") as f:
                 f.truncate(good)
 
-    def _apply(self, o, k, v):
-        self.log.append((o, k, v))
+    def _apply(self, o, k, v, t=0, w=""):
+        self.log.append((o, k, v, t, w))
         self.store[k] = (o, v)
+        self.stamps[k] = (t, w)
 
     def append(self, entries):
-        """entries: [(offset, key, value)]. Written to disk first (one fsync per batch), then applied."""
         self.file.write("".join(encode(*e) + "\n" for e in entries).encode())
         self.file.flush()
         if self.fsync:
@@ -79,30 +76,38 @@ class State:
 
 
 STATE = None
-LOCK = threading.Lock()        # one writer at a time: this is what gives every write a unique, ordered offset
-COND = threading.Condition()   # wakes senders (new entry) and writers (new ack)
-MATCH = {}                     # leader only: follower url -> highest offset durable on that follower
-RECEIVED = 0                   # follower only: entries received since this process started
+LOCK = threading.Lock()
+COND = threading.Condition()
+MATCH = {}
+RECEIVED = 0
 READS = 0
 CLIENT = Client(timeout=3)
-REG = Client(timeout=60)       # registration can wait while the coordinator rebalances
+REG = Client(timeout=60)
 
 
-def leader_write(method, key, data):
+def leader_write(method, key, data, ts=None, writer="", trace="-"):
+    ts = int(time.time() * 1_000_000) if ts is None else ts
     with LOCK:
         cur = STATE.store.get(key)
         exists = cur is not None and cur[1] is not None
         if method == "POST" and exists:
-            return 409, b"key exists"
+            return 409, b"key exists", False
         if method == "DELETE" and not exists:
-            return 404, b"not found"
+            return 404, b"not found", False
+        stamp = STATE.stamps.get(key)
+        if stamp is not None and (ts, writer) < stamp:
+            obs.inc("kv_lww_discarded_total", method=method)
+            obs.log("lww_discarded", trace, key=key, incoming=[ts, writer], current=list(stamp))
+            return 200, b"", False
         o = len(STATE.log) + 1
-        STATE.append([(o, key, None if method == "DELETE" else data)])
+        STATE.append([(o, key, None if method == "DELETE" else data, ts, writer)])
     with COND:
-        COND.notify_all()                                  # wake the senders
-        need = W - 1                                       # the leader itself is one of the W
+        COND.notify_all()
+        need = W - 1
         ok = COND.wait_for(lambda: sum(1 for m in MATCH.values() if m >= o) >= need, COMMIT_TIMEOUT)
-    return (200, b"") if ok else (503, b"write not acknowledged by enough replicas")
+    if not ok:
+        obs.log("commit_timeout", trace, key=key, offset=o)
+    return (200, b"", True) if ok else (503, b"write not acknowledged by enough replicas", True)
 
 
 def follower_append(entries):
@@ -110,12 +115,12 @@ def follower_append(entries):
     with LOCK:
         new = []
         for e in entries:
-            o, k, v = decode(e)
+            o, k, v, t, w = decode(e)
             if o <= len(STATE.log):
-                continue                                   # already have it (duplicate)
+                continue
             if o != len(STATE.log) + len(new) + 1:
-                break                                      # gap: stop, the leader will resend from where we are
-            new.append((o, k, v))
+                break
+            new.append((o, k, v, t, w))
         if new:
             STATE.append(new)
             RECEIVED += len(new)
@@ -123,11 +128,10 @@ def follower_append(entries):
 
 
 def sender(url):
-    """Leader side: keeps one follower up to date. Always sends 'everything after what the follower has'."""
     match = None
     while True:
         try:
-            if match is None:                              # (re)learn where the follower is, e.g. after its restart
+            if match is None:
                 _, _, b = CLIENT.request(url, "GET", "/status")
                 match = json.loads(b)["applied"]
                 with COND:
@@ -147,13 +151,12 @@ def sender(url):
                 MATCH[url] = match
                 COND.notify_all()
         except Exception as e:
-            print(f"sender {url}: {e}", flush=True)
+            obs.log("sender_error", follower=url, error=str(e))
             match = None
             time.sleep(1)
 
 
 def discover_forever():
-    """Leader side: ask the coordinator who my followers are, start one sender per follower."""
     started = set()
     while True:
         try:
@@ -164,23 +167,43 @@ def discover_forever():
                         started.add(r["url"])
                         threading.Thread(target=sender, args=(r["url"],), daemon=True).start()
         except Exception as e:
-            print("discover failed:", e, flush=True)
+            obs.log("discover_failed", error=str(e))
         time.sleep(1)
 
 
 def register_forever():
-    """Tell the coordinator we exist, every 3 s (also how it learns about us again after its own restart)."""
     body = json.dumps({"shard": SHARD, "id": RID, "url": SELF_URL, "role": ROLE, "w": W, "n": N}).encode()
     while True:
         delay = 3
         try:
             st, _, b = REG.request(COORD, "POST", "/replicas", body)
             if st != 200:
-                print("register refused:", st, b[:200], flush=True)
+                obs.log("register_refused", status=st, body=b[:200].decode(errors="replace"))
         except Exception as e:
-            print("register failed, retrying:", e, flush=True)
+            obs.log("register_failed", error=str(e))
             delay = 2
         time.sleep(delay)
+
+
+CAUGHT_UP = {}
+
+
+def collect():
+    lab = {"service": RID, "shard": SHARD, "role": ROLE}
+    lines = obs.gauge_lines("kv_log_entries", "Entries in this replica's log (= applied offset)", [(lab, len(STATE.log))])
+    lines += obs.gauge_lines("kv_keys", "Live keys on this replica", [(lab, sum(1 for _, v in STATE.store.values() if v is not None))])
+    if ROLE == "leader":
+        now, entries, seconds = time.time(), [], []
+        for url, matched in dict(MATCH).items():
+            lag = len(STATE.log) - matched
+            if lag == 0:
+                CAUGHT_UP[url] = now
+            f = {"service": RID, "shard": SHARD, "follower": url}
+            entries.append((f, lag))
+            seconds.append((f, 0 if lag == 0 else round(now - CAUGHT_UP.setdefault(url, now), 3)))
+        lines += obs.gauge_lines("kv_replication_lag_entries", "Log entries the follower is behind the leader", entries)
+        lines += obs.gauge_lines("kv_replication_lag_seconds", "Seconds since the follower was last fully caught up (0 if it is)", seconds)
+    return lines
 
 
 class Replica(BaseHandler):
@@ -208,19 +231,23 @@ class Replica(BaseHandler):
             if method in ("GET", "HEAD"):
                 READS += 1
                 ver, val = STATE.store.get(key, (0, None))
-                hdr = {"X-Version": str(ver)}
+                ts, writer = STATE.stamps.get(key, (0, ""))
+                hdr = {"X-Version": str(ver), "X-Timestamp": str(ts), "X-Writer": writer}
                 return self.send(200, val, hdr) if val is not None else self.send(404, b"", hdr)
             if ROLE != "leader":
                 return self.send(421, "not the leader")
-            code, body = leader_write(method, key, data)
-            self.send(code, body)
+            ts = self.headers.get("X-Timestamp")
+            code, body, applied = leader_write(method, key, data, int(ts) if ts else None,
+                                                self.headers.get("X-Writer", ""), self.trace)
+            self.send(code, body, {"X-Write-Applied": "true" if applied else "false"})
         except Exception as e:
             self.send(500, str(e))
 
 
 if __name__ == "__main__":
     STATE = State(DATA_DIR, FSYNC)
-    print(f"{RID} ({ROLE}) of {SHARD}: recovered {len(STATE.log)} log entries", flush=True)
+    obs.log("started", role=ROLE, shard=SHARD, recovered_entries=len(STATE.log))
+    obs.register_collector(collect)
     if COORD:
         threading.Thread(target=register_forever, daemon=True).start()
         if ROLE == "leader":

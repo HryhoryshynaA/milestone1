@@ -1,0 +1,33 @@
+groups:
+  - name: kv-store
+    rules:
+      - alert: NodeDown
+        expr: up == 0
+        for: 10s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.replica }} is not answering /metrics"
+
+      - alert: HighLatencyP99
+        expr: >
+          histogram_quantile(0.99, sum by (le) (rate(kv_http_request_duration_seconds_bucket{service="coordinator",route="/tables/{table}/records/{pk}"}[1m]))) > 0.2
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Coordinator p99 latency above 200 ms (SLO)"
+
+      - alert: ReplicationLagHigh
+        expr: max by (service, follower) (kv_replication_lag_seconds) > 10
+        for: 10s
+        labels: { severity: warning }
+        annotations:
+          summary: "Follower {{ $labels.follower }} of leader {{ $labels.service }} is {{ $value }} s behind"
+
+      - alert: HighErrorRate
+        expr: >
+          sum(rate(kv_http_requests_total{service="coordinator",route="/tables/{table}/records/{pk}",status=~"5.."}[1m]))
+          / sum(rate(kv_http_requests_total{service="coordinator",route="/tables/{table}/records/{pk}"}[1m])) > 0.05
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 5% of record requests fail with 5xx"

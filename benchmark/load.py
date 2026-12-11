@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Fills a table with records. YCSB's REST binding cannot load data itself, so we do it here.
-Usage: load.py COORD_URL TABLE RECORDS THREADS
-Prints YCSB-style lines (throughput, latency) so the numbers can be read the same way. Exit code 1 if any insert failed."""
+
 import http.client
 import sys
 import threading
@@ -10,7 +8,7 @@ from urllib.parse import urlsplit
 
 coord, table, n, nthreads = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 u = urlsplit(coord)
-VALUE = b"x" * 100           # same record size as the YCSB run: 1 field of 100 bytes
+VALUE = b"x" * 100
 latencies, failed = [], [0]
 lock = threading.Lock()
 
@@ -21,7 +19,7 @@ def worker(first):
     for i in range(first, n, nthreads):
         t = time.perf_counter()
         try:
-            c.request("POST", f"/tables/{table}/records/user{i}", body=VALUE)   # POST = CREATE
+            c.request("POST", f"/tables/{table}/records/user{i}", body=VALUE)
             r = c.getresponse()
             r.read()
             ok = r.status == 200

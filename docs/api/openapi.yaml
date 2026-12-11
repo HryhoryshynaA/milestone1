@@ -7,6 +7,9 @@ info:
     Values are opaque bytes (the request body). The partition key is the {pk} in the path.
     Every success is HTTP 200, because YCSB's REST binding is simplest to satisfy that way (ADR-0004).
     M3: writes go to the shard's leader; reads ask R replicas and return the newest version (header X-Version, ADR-0007).
+    M4: every write has a version stamp (X-Timestamp in microseconds, X-Writer). The leader keeps the write with the highest
+    stamp (Last-Write-Wins, ADR-0012). A write that lost is answered 200 with X-Write-Applied false. Every response carries
+    X-Trace-Id; send your own X-Trace-Id to follow a request through the logs. Every process serves GET /metrics (ADR-0011).
 paths:
   /tables:
     get: { summary: List tables, responses: { "200": { description: List of table definitions } } }
@@ -37,17 +40,17 @@ paths:
       summary: EXISTS - is there a value for this key?
       responses: { "200": { description: Present }, "404": { description: Absent } }
     get:
-      summary: READ - quorum read, returns the newest version among R replicas
+      summary: READ - quorum read, returns the newest version among R replicas (headers X-Version = log offset, X-Timestamp = write time of that version)
       responses:
         "503": { description: Fewer than R replicas answered }
         "200": { description: The value (header X-Version = log offset of the last write), content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         "404": { description: Absent }
     post:
-      summary: CREATE - store the body, fail if the key already exists
+      summary: CREATE - store the body, fail if the key already exists. Optional request headers X-Timestamp, X-Writer, X-Trace-Id. Response headers X-Timestamp, X-Write-Applied
       requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
       responses: { "200": { description: Created and committed on W replicas }, "409": { description: Key exists }, "503": { description: Not acknowledged by W replicas } }
     put:
-      summary: UPDATE - store the body, create the key if missing (upsert)
+      summary: UPDATE - store the body, create the key if missing (upsert). Optional request headers X-Timestamp, X-Writer, X-Trace-Id. Response X-Write-Applied is false if a newer write already exists (LWW)
       requestBody: { content: { application/octet-stream: { schema: { type: string, format: binary } } } }
       responses: { "200": { description: Stored } }
     delete:
@@ -90,6 +93,8 @@ paths:
       summary: Remove a shard. Its keys are moved to the others first (through the leaders).
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { "200": { description: "{id, moved}" }, "404": { description: Unknown shard }, "409": { description: Last shard } }
+  /metrics:
+    get: { summary: Prometheus metrics of this process (latency histogram, request counters, gauges), responses: { "200": { description: Prometheus text format } } }
   /health:
     get: { summary: Liveness, responses: { "200": { description: ok } } }
 components:

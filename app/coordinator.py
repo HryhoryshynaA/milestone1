@@ -1,4 +1,4 @@
-"""Coordinator: table registry, router (ring), and quorum reader."""
+
 import http.client
 import itertools
 import json
@@ -9,22 +9,34 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote
 
+import obs
 from common import BaseHandler, Client, serve
 from ring import Ring
 
 RING = Ring(int(os.environ.get("VNODES", "128")))
-R = int(os.environ.get("READ_QUORUM", "2"))      # replicas asked per read (ADR-0007)
-SHARDS = {}     # shard id -> {"leader": url, "w": int, "replicas": {replica id: {"url", "role"}}}
+R = int(os.environ.get("READ_QUORUM", "2"))
+SHARDS = {}
 RETIRED = set()
 TABLES = {}
-DOWN = {}       # replica url -> time until which it is tried last
-RR = {}         # shard id -> counter that rotates which replicas serve reads
+DOWN = {}
+RR = {}
 LOCK = threading.RLock()
 TABLES_FILE = os.environ.get("TABLES_FILE", "tables.json")
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-CLIENT = Client(timeout=3)          # reads and admin calls
-WRITE_CLIENT = Client(timeout=10)   # writes wait for the leader's commit (up to 5 s)
+CLIENT = Client(timeout=3)
+WRITE_CLIENT = Client(timeout=10)
 POOL = ThreadPoolExecutor(max_workers=64)
+obs.SERVICE = "coordinator"
+WRITER_ID = os.environ.get("WRITER_ID", "coord-1")
+_ts_lock = threading.Lock()
+_last_ts = 0
+
+
+def next_ts():
+    global _last_ts
+    with _ts_lock:
+        _last_ts = max(int(time.time() * 1_000_000), _last_ts + 1)
+        return _last_ts
 
 
 def load_tables():
@@ -46,19 +58,17 @@ def data_path(key):
     return "/data/" + quote(key, safe="")
 
 
-def try_get(url, path):
-    """One replica's answer: (version, status, body), or None if it did not answer."""
+def try_get(url, path, trace="-"):
     try:
-        st, h, data = CLIENT.request(url, "GET", path)
+        st, h, data = CLIENT.request(url, "GET", path, headers={"X-Trace-Id": trace})
         DOWN.pop(url, None)
-        return int(h.get("x-version", "0")), st, data
+        return (int(h.get("x-timestamp", "0")), int(h.get("x-version", "0"))), st, data
     except (OSError, http.client.HTTPException):
         DOWN[url] = time.time() + 10
         return None
 
 
-def quorum_read(sid, urls, path):
-    """Ask R replicas (rotating, so every replica gets an equal share) and return the newest version."""
+def quorum_read(sid, urls, path, trace="-"):
     if not urls:
         return None
     start = next(RR.setdefault(sid, itertools.count())) % len(urls)
@@ -67,33 +77,34 @@ def quorum_read(sid, urls, path):
     order = [u for u in rotated if DOWN.get(u, 0) <= now] + [u for u in rotated if DOWN.get(u, 0) > now]
     results, i = [], 0
     while len(results) < R and i < len(order):
-        batch = order[i:i + R - len(results)]      # if a replica did not answer, the next loop asks another one
+        batch = order[i:i + R - len(results)]
         i += len(batch)
-        results += [r for r in POOL.map(lambda u: try_get(u, path), batch) if r]
+        results += [r for r in POOL.map(lambda u: try_get(u, path, trace), batch) if r]
     return max(results, key=lambda r: r[0]) if len(results) >= R else None
 
 
 def rebalance(sources):
-    """After the ring changed, move every key that now belongs to another shard. Goes through the leaders."""
     moved = 0
+    th = {"X-Trace-Id": "rebalance-" + obs.new_trace_id()[:8]}
     for sid, leader in sources:
-        _, _, raw = WRITE_CLIENT.request(leader, "GET", "/keys")
+        _, _, raw = WRITE_CLIENT.request(leader, "GET", "/keys", headers=th)
         for key in json.loads(raw):
             new = RING.get(key)
             if new == sid:
                 continue
-            st, _, value = WRITE_CLIENT.request(leader, "GET", data_path(key))
+            st, h, value = WRITE_CLIENT.request(leader, "GET", data_path(key), headers=th)
             if st != 200:
                 continue
+            stamp = {**th, "X-Timestamp": h.get("x-timestamp", "0"), "X-Writer": h.get("x-writer", "")}
             for _ in range(5):
-                st, _, _ = WRITE_CLIENT.request(SHARDS[new]["leader"], "PUT", data_path(key), value)
+                st, _, _ = WRITE_CLIENT.request(SHARDS[new]["leader"], "PUT", data_path(key), value, stamp)
                 if st == 200:
                     break
                 time.sleep(1)
             else:
                 print("rebalance: could not move", key, flush=True)
                 continue
-            WRITE_CLIENT.request(leader, "DELETE", data_path(key))
+            WRITE_CLIENT.request(leader, "DELETE", data_path(key), headers=th)
             moved += 1
     return moved
 
@@ -111,7 +122,6 @@ def register(d):
         if role == "leader":
             g["leader"], g["w"] = url, w
         moved = 0
-        # a shard joins the ring once it has a leader and enough replicas to commit writes
         if g["leader"] and len(g["replicas"]) >= g["w"] and sid not in RING.shards():
             before = [(s, SHARDS[s]["leader"]) for s in RING.shards()]
             RING.add(sid)
@@ -126,9 +136,41 @@ def remove_shard(sid):
         leader = SHARDS[sid]["leader"]
         RING.remove(sid)
         moved = rebalance([(sid, leader)])
-        RETIRED.add(sid)          # its replicas keep sending heartbeats, we answer 410 Gone
+        RETIRED.add(sid)
         del SHARDS[sid]
         return {"id": sid, "moved": moved}
+
+
+def shard_status():
+    out = []
+    for sid, g in sorted(list(SHARDS.items())):
+        reps = []
+        for rid in sorted(list(g["replicas"])):
+            r = g["replicas"][rid]
+            info = {"id": rid, "url": r["url"], "role": r["role"], "up": False, "applied": None, "received": None, "reads": None}
+            try:
+                s = json.loads(CLIENT.request(r["url"], "GET", "/status")[2])
+                info.update(up=True, applied=s["applied"], received=s["received"], reads=s["reads"])
+            except Exception:
+                pass
+            reps.append(info)
+        try:
+            keys = json.loads(CLIENT.request(g["leader"], "GET", "/count")[2])["count"]
+        except Exception:
+            keys = None
+        out.append({"id": sid, "in_ring": sid in RING.shards(), "keys": keys, "replicas": reps})
+    return out
+
+
+def collect():
+    st = shard_status()
+    keys = [({"shard": s["id"]}, s["keys"] if s["keys"] is not None else -1) for s in st]
+    ring = [({"shard": s["id"]}, int(s["in_ring"])) for s in st]
+    up = [({"shard": s["id"], "replica": r["id"], "role": r["role"]}, int(r["up"])) for s in st for r in s["replicas"]]
+    lines = obs.gauge_lines("kv_shard_keys", "Keys held by the shard leader (-1 = leader unreachable)", keys)
+    lines += obs.gauge_lines("kv_shard_in_ring", "1 if the shard takes part in the hash ring", ring)
+    lines += obs.gauge_lines("kv_replica_up", "1 if the coordinator can reach the replica", up)
+    return lines
 
 
 class Coordinator(BaseHandler):
@@ -141,7 +183,7 @@ class Coordinator(BaseHandler):
             if path == "/tables":
                 return self.tables(method, raw)
             if path.startswith("/tables/"):
-                parts = path.split("/", 4)  # ['', 'tables', name, 'records', pk]
+                parts = path.split("/", 4)
                 if len(parts) == 3 and method == "GET":
                     t = TABLES.get(parts[2])
                     return self.send(200, t) if t else self.send(404, {"error": "unknown table"})
@@ -154,7 +196,7 @@ class Coordinator(BaseHandler):
             if path.startswith("/shards/"):
                 parts = path.split("/")
                 if len(parts) == 4 and parts[3] == "replicas" and method == "GET":
-                    g = SHARDS.get(parts[2])          # no lock on purpose: leaders call this during a rebalance
+                    g = SHARDS.get(parts[2])
                     if not g:
                         return self.send(404, {"error": "unknown shard"})
                     return self.send(200, [{"id": k, **v} for k, v in list(g["replicas"].items())])
@@ -200,25 +242,8 @@ class Coordinator(BaseHandler):
         self.send(200, out)
 
     def shards(self):
-        out = []
-        with LOCK:   # waits for a running rebalance, so the numbers are consistent
-            for sid, g in sorted(SHARDS.items()):
-                reps = []
-                for rid in sorted(g["replicas"]):
-                    r = g["replicas"][rid]
-                    info = {"id": rid, "url": r["url"], "role": r["role"], "applied": None, "received": None, "reads": None}
-                    try:
-                        s = json.loads(CLIENT.request(r["url"], "GET", "/status")[2])
-                        info.update(applied=s["applied"], received=s["received"], reads=s["reads"])
-                    except Exception:
-                        pass
-                    reps.append(info)
-                try:
-                    keys = json.loads(CLIENT.request(g["leader"], "GET", "/count")[2])["count"]
-                except Exception:
-                    keys = None
-                out.append({"id": sid, "in_ring": sid in RING.shards(), "keys": keys, "replicas": reps})
-        self.send(200, out)
+        with LOCK:
+            self.send(200, shard_status())
 
     def record(self, method, table, pk, raw):
         if method not in ("GET", "HEAD", "POST", "PUT", "DELETE"):
@@ -235,16 +260,24 @@ class Coordinator(BaseHandler):
             leader = g["leader"]
             urls = [g["replicas"][r]["url"] for r in sorted(g["replicas"])]
         path = data_path(key)
-        if method in ("POST", "PUT", "DELETE"):       # writes: always the leader
-            status, _, data = WRITE_CLIENT.request(leader, method, path, raw if method != "DELETE" else None)
-            return self.send(status, data)
-        best = quorum_read(sid, urls, path)           # reads: newest version among R replicas
+        if method in ("POST", "PUT", "DELETE"):
+            try:
+                ts = int(self.headers.get("X-Timestamp") or next_ts())
+            except ValueError:
+                return self.send(400, {"error": "X-Timestamp must be an integer (microseconds)"})
+            writer = self.headers.get("X-Writer") or WRITER_ID
+            hdr = {"X-Trace-Id": self.trace, "X-Timestamp": str(ts), "X-Writer": writer}
+            status, h, data = WRITE_CLIENT.request(leader, method, path, raw if method != "DELETE" else None, hdr)
+            return self.send(status, data, {"X-Timestamp": str(ts), "X-Write-Applied": h.get("x-write-applied", "true") if status == 200 else "false"})
+        best = quorum_read(sid, urls, path, self.trace)
         if best is None:
             return self.send(503, {"error": f"fewer than {R} replicas answered"})
-        ver, status, data = best
-        self.send(200 if status == 200 else 404, data if status == 200 else b"", {"X-Version": str(ver)})
+        (ts, ver), status, data = best
+        self.send(200 if status == 200 else 404, data if status == 200 else b"",
+                  {"X-Version": str(ver), "X-Timestamp": str(ts)})
 
 
 if __name__ == "__main__":
+    obs.register_collector(collect)
     load_tables()
     serve(Coordinator, int(os.environ.get("PORT", "8000")))

@@ -24,7 +24,7 @@ class BodyTest(unittest.TestCase):
         raw = b"3\r\nabc\r\n2\r\nde\r\n0\r\n\r\nGET /next"
         h = handler({"Transfer-Encoding": "chunked"}, raw)
         self.assertEqual(h.body(), b"abcde")
-        self.assertEqual(h.rfile.read(), b"GET /next")   # nothing of the next request was eaten
+        self.assertEqual(h.rfile.read(), b"GET /next")
 
     def test_chunked_hex_size_and_extension(self):
         h = handler({"Transfer-Encoding": "chunked"}, b"64;ext=1\r\n" + b"x" * 100 + b"\r\n0\r\n\r\n")
