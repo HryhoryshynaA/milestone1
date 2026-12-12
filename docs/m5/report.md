@@ -7,12 +7,27 @@
 | Autoscaler | runs on the operator's laptop (the instances have no IAM role); tick 15 s |
 | Scale-up rule | p99 above 50 ms for 2 consecutive ticks (`UP_P99_MS=50`, `UP_TICKS=2`), at least 20 requests per tick |
 | Scale-down rule | p99 below 20 ms (or no traffic) for 180 s (`DOWN_P99_MS=20`, `DOWN_MINUTES=3`) |
-| Other | cooldown 120 s, 2 to 4 shards, join timeout 600 s |
+| Other | cooldown 120 s (`COOLDOWN_SECONDS=120`), scale-down window 3 min (`DOWN_MINUTES=3`), 2 to 4 shards, join timeout 600 s |
+| Time zones | AWS tables and logs are in UTC (written by the autoscaler and by the load generator); Grafana screenshots are in Europe/Kyiv (UTC+2) |
 | Load | YCSB workload with 50% reads and 50% updates, 10,000 records, REST binding with a benchmark token, phases of about 30 s in the runs reported here (section 6, problem 3) |
 | Latency metric used by the autoscaler | p99 at the coordinator, estimated from histogram bucket differences between two scrapes |
 | Latency metric in the YCSB tables | client-side, reported by YCSB |
 
-The thresholds were chosen from a YCSB calibration run (gradual shape, autoscaler off): throughput stopped growing at about 1,045 ops/s from 16 threads, and update p99 went from 12 ms (2 threads) to 103 ms (48 threads).
+Three sets of values are used, and they differ on purpose:
+
+| Setting | Defaults in the code and ADR-0015 | AWS runs (this report) | Local demo (`autoscale_demo.py`) |
+|---|---|---|---|
+| Scale-up p99 (`UP_P99_MS`) | 150 ms | 50 ms | 20 ms |
+| Scale-down p99 (`DOWN_P99_MS`) | 40 ms | 20 ms | 10 ms |
+| Consecutive ticks (`UP_TICKS`) | 2 | 2 | 2 |
+| Scale-down window (`DOWN_MINUTES`) | 10 min | 3 min | 0.6 min (36 s) |
+| Cooldown (`COOLDOWN_SECONDS`) | 300 s | 120 s | 20 s |
+| Tick | 15 s | 15 s | 5 s |
+| Max shards | 4 | 4 | 3 |
+
+The defaults sit below the 200 ms SLO. The AWS values come from the calibration below, and the local demo uses short windows so that a full cycle fits in a few minutes.
+
+The thresholds on AWS were chosen from a YCSB calibration run (gradual shape, autoscaler off): throughput stopped growing at about 1,045 ops/s from 16 threads, and update p99 went from 12 ms (2 threads) to 103 ms (48 threads).
 
 ## 1. Autoscaling on p99 latency (ADR-0015)
 
@@ -38,7 +53,7 @@ Thresholds: scale up above 20 ms, scale down below 10 ms. All checks passed: 401
 | After the scale-up | 600 | 656 | 744 |
 | After the scale-down | 988 | 1012 | - |
 
-Actions recorded: `scale_up`, `scale_down`. An earlier run with higher thresholds produced no action (`actions: []`, 2 checks failed) because the p99 measured on that machine never reached them; the thresholds were then chosen from an observation run (section 6, problem 5).
+Actions recorded: `scale_up`, `scale_down`. Parameters of this run are in the local column of the table in section 0. Grafana (`docs/m5/shots/grafana-autoscale-cycle.png`, times in Europe/Kyiv) shows the p99 above the 20 ms line from about 17:31:30, the replicas going 6 to 9 and back to 6, the keys per shard going from 988/1012 to 600/656/744 and back, and 744 keys moved by the migration. The p99 did not fall after the scale-up (about 35 to 45 ms), as in 1.1, because all processes share one machine. The "migration running" panel stays at 0 in this run: the migration is shorter than the 15 s scrape interval, so it was not sampled. An earlier run with higher thresholds produced no action (`actions: []`, 2 checks failed) because the p99 measured on that machine never reached them; the thresholds were then chosen from an observation run (section 6, problem 5).
 
 ## 2. Shard rebalancing (ADR-0016)
 
@@ -50,7 +65,7 @@ The agent proposed `scale_up` (p99 45.98 ms at 3,664 req/s), the operator approv
 | Before | 2414 | 2586 | - |
 | After the migration | 1498 | 1695 | 1807 |
 
-The migration moved 1,807 of 5,000 keys (916 from shard-a and 891 from shard-b, all to the new shard), 0 failed, and it took about 12.6 s. With 3 shards the ideal is 1,667 per shard: the largest shard is 8.4% above it and the smallest 10.1% below.
+The migration moved 1,807 of 5,000 keys (916 from shard-a and 891 from shard-b, all to the new shard), 0 failed, and it took about 12.6 s. With 3 shards the ideal is 1,667 per shard: the largest shard is 8.4% above it and the smallest 10.1% below. Grafana (`docs/m5/shots/grafana-agent-scaleup.png`, Europe/Kyiv) shows the same: p99 about 45 ms, replicas 6 to 9, the migration planned and moved at 1,807 with 0 failed, and the migration-running panel at 1. The red line in that screenshot is at 20 ms, but this run used the agent's own threshold of 15 ms, so the scale-up fired at a p99 of 45.98 ms; the p99 did not fall afterwards.
 
 ### 2.2 AWS
 | Moment | shard-a | shard-b | shard-d |
@@ -64,6 +79,7 @@ The migration moved 1,807 of 5,000 keys (916 from shard-a and 891 from shard-b, 
 
 ## 3. Ops agent (ADR-0017)
 Real outputs from the local cluster:
+- **Healthy cluster:** _paste `agent_healthy.txt`._
 - **A dead replica (a2):** `PROPOSAL: none -> a2 - repair a2 first; scaling does not fix a failed node`, with the reasoning that a dead replica is a failure and not a capacity problem, that a dead leader fails writes (no election), and the evidence block (2 shards, 5,000 keys, skew 1.07, `replicas_down: ["a2"]`) and the alert `NodeDown(a2)`.
 - **Under load, approved:** `PROPOSAL: scale_up -> new shard` with five reasoning lines (p99 45.98 ms against a threshold of 15 ms; 3,664 req/s; no replica down and no migration running; the new shard takes about 1/3 of the keys; cost of 3 more instances). The audit record (`ops-audit.jsonl`) has `"approved": true` and the result `{"ok": true, "shard": "shard-c", "replicas": ["c1","c2","c3"]}`.
 - **Rejected:** the reject test was not run.
@@ -101,6 +117,7 @@ Throughput stopped growing at 16 threads (about 1,070 ops/s) and p99 kept rising
 | Duration above 50 ms p99 | about 115 s (about 8 ticks) | estimate |
 | Load end to the scale-down decision | about 3 to 4 min (p99 below 20 ms for 180 s) | estimate |
 
+_Note: the rows marked "estimate" are not measurements. They come from the configured tick (15 s) and the 2-tick rule, and from the intervals measured in the gradual and sustained runs (scale-up to join 93 s and 94 s, join to migration complete 34 s). The first spike run on AWS was valid up to the scale-up decision and then failed, because the new nodes reused the retired name shard-c and the coordinator ignored them (section 6, problem 1). The fixed autoscaler joined the new shard in a rerun, but that run's timeline and `phases.csv` were not saved, so the later intervals could not be taken from it._
 
 ### 4.3 Sustained high load (48 threads, 8 phases)
 | Measurement | Value |

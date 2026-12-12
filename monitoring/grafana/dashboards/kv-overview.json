@@ -231,7 +231,7 @@
     },
     {
       "id": 5,
-      "title": "Latency p50 / p95 / p99 (coordinator, record requests)",
+      "title": "Latency p50 / p95 / p99 (coordinator), lines: scale-down 10 ms, scale-up 20 ms",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -274,7 +274,29 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "blue",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.02
+              }
+            ]
+          }
         },
         "overrides": []
       },
