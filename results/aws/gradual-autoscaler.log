@@ -1,0 +1,2 @@
+{"ts": 1797093513.468, "event": "started", "provider": "aws", "up_p99_ms": 50.0, "down_p99_ms": 20.0, "up_ticks": 2, "down_seconds": 180.0, "cooldown_seconds": 120.0, "min_shards": 2, "max_shards": 4, "min_requests": 20}
+{"ts": 1797093515.32, "event": "tick", "time": "16:38:33", "epoch": 1797093513, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": null, "error_ratio": null, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "warming up"}

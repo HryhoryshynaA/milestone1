@@ -1,0 +1,33 @@
+time,epoch,p50_ms,p95_ms,p99_ms,rps,error_ratio,shards,replicas_up,migration,action,reason
+14:27:03,1797085623,,,,,,2,6,idle,hold,warming up
+14:27:08,1797085628,2.76,14.82,23.0,3888.18,0.0,2,6,idle,hold,p99 23.0ms above 10.0ms for 1/2 ticks
+14:27:13,1797085633,15.35,24.11,24.89,3777.04,0.0,2,6,idle,scale_up,p99 24.89ms above 10.0ms for 2 consecutive ticks
+14:27:18,1797085638,20.31,48.53,87.33,2738.46,0.0,3,9,idle,hold,"cooldown, 14s left"
+14:27:23,1797085643,17.53,24.31,24.92,3700.34,0.0,3,9,idle,hold,"cooldown, 9s left"
+14:27:28,1797085648,17.54,25.33,45.07,3614.3,0.0,3,9,idle,hold,"cooldown, 4s left"
+14:27:33,1797085653,17.51,24.31,24.91,3708.51,0.0,3,9,idle,hold,p99 24.91ms above 10.0ms for 1/2 ticks
+14:27:38,1797085658,17.66,24.55,41.35,3530.62,0.0,3,9,idle,hold,p99 41.35ms above 10.0ms but already at 3 shards
+14:27:43,1797085663,17.51,24.27,24.87,3728.41,0.0,3,9,idle,hold,p99 24.87ms above 10.0ms but already at 3 shards
+14:27:48,1797085668,17.86,24.94,46.25,3483.71,0.0,3,9,idle,hold,p99 46.25ms above 10.0ms but already at 3 shards
+14:27:53,1797085673,17.75,24.72,44.59,3564.74,0.0,3,9,idle,hold,p99 44.59ms above 10.0ms but already at 3 shards
+14:27:58,1797085678,17.79,24.8,45.07,3556.67,0.0,3,9,idle,hold,p99 45.07ms above 10.0ms but already at 3 shards
+14:28:04,1797085684,17.8,24.83,46.76,3485.09,0.0,3,9,idle,hold,p99 46.76ms above 10.0ms but already at 3 shards
+14:28:09,1797085689,17.75,24.73,44.36,3505.67,0.0,3,9,idle,hold,p99 44.36ms above 10.0ms but already at 3 shards
+14:28:14,1797085694,17.78,47.37,49.67,3403.04,0.0,3,9,idle,hold,p99 49.67ms above 10.0ms but already at 3 shards
+14:28:19,1797085699,18.31,49.23,91.02,2902.86,0.0,3,9,idle,hold,p99 91.02ms above 10.0ms but already at 3 shards
+14:28:24,1797085704,17.73,46.58,78.24,3098.44,0.0,3,9,idle,hold,p99 78.24ms above 10.0ms but already at 3 shards
+14:28:29,1797085709,18.69,42.95,72.65,2981.93,0.0,3,9,idle,hold,p99 72.65ms above 10.0ms but already at 3 shards
+14:28:34,1797085714,16.68,24.25,24.92,3230.51,0.0,3,9,idle,hold,p99 24.92ms above 10.0ms but already at 3 shards
+14:28:39,1797085719,0.5,0.96,1.0,64.99,0.0,3,9,idle,hold,low load for 0s of 36s
+14:28:44,1797085724,,,,0.0,0.0,3,9,idle,hold,low load for 5s of 36s
+14:28:49,1797085729,,,,0.0,0.0,3,9,idle,hold,low load for 10s of 36s
+14:28:54,1797085734,,,,0.0,0.0,3,9,idle,hold,low load for 15s of 36s
+14:28:59,1797085739,,,,0.0,0.0,3,9,idle,hold,low load for 20s of 36s
+14:29:04,1797085744,,,,0.0,0.0,3,9,idle,hold,low load for 25s of 36s
+14:29:09,1797085749,,,,0.0,0.0,3,9,idle,hold,low load for 30s of 36s
+14:29:14,1797085754,,,,0.0,0.0,3,9,idle,hold,low load for 35s of 36s
+14:29:19,1797085759,,,,0.0,0.0,3,9,idle,scale_down,no traffic below 5.0ms for 40s
+14:29:26,1797085766,,,,0.0,0.0,2,6,idle,hold,"cooldown, 12s left"
+14:29:31,1797085771,,,,0.0,0.0,2,6,idle,hold,"cooldown, 7s left"
+14:29:36,1797085776,,,,0.0,0.0,2,6,idle,hold,"cooldown, 2s left"
+14:29:41,1797085781,,,,0.0,0.0,2,6,idle,hold,low load for 0s of 36s

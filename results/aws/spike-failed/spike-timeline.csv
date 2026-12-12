@@ -1,0 +1,26 @@
+time,epoch,p50_ms,p95_ms,p99_ms,rps,error_ratio,shards,replicas_up,migration,action,reason
+16:39:19,1797093559,,,,,,2,6,idle,hold,warming up
+16:39:36,1797093576,21.14,46.68,49.36,219.29,0.0,2,6,idle,hold,p99 49.36ms inside the 20.0-50.0ms band
+16:39:53,1797093593,9.89,44.2,48.84,667.36,0.0,2,6,idle,hold,p99 48.84ms inside the 20.0-50.0ms band
+16:40:10,1797093610,5.06,9.94,22.83,585.19,0.0,2,6,idle,hold,p99 22.83ms inside the 20.0-50.0ms band
+16:40:27,1797093627,4.97,9.74,19.13,645.47,0.0,2,6,idle,hold,low load for 0s of 180s
+16:40:44,1797093644,4.83,9.77,19.76,540.53,0.0,2,6,idle,hold,low load for 16s of 180s
+16:41:01,1797093661,5.03,9.79,20.22,614.69,0.0,2,6,idle,hold,p99 20.22ms inside the 20.0-50.0ms band
+16:41:18,1797093678,5.0,9.77,19.89,618.52,0.0,2,6,idle,hold,low load for 0s of 180s
+16:41:35,1797093695,30.9,92.76,146.16,817.92,0.0,2,6,idle,hold,p99 146.16ms above 50.0ms for 1/2 ticks
+16:41:52,1797093712,70.79,97.38,99.74,1080.7,0.0,2,6,idle,scale_up,p99 99.74ms above 50.0ms for 2 consecutive ticks
+16:42:17,1797093737,40.8,97.7,224.38,903.75,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:42:35,1797093755,26.82,91.97,115.74,802.71,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:42:51,1797093771,5.14,9.76,19.3,647.67,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:43:08,1797093788,5.13,9.86,21.67,653.4,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:43:25,1797093805,5.02,9.76,19.53,585.44,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:43:42,1797093822,5.12,9.78,19.86,687.35,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:43:59,1797093839,5.08,9.77,19.68,656.11,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:44:16,1797093856,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:44:34,1797093874,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:44:51,1797093891,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:45:08,1797093908,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:45:25,1797093925,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:45:42,1797093942,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:45:59,1797093959,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring
+16:46:16,1797093976,,,,0.0,0.0,2,6,idle,hold,waiting for shard-c to join the ring

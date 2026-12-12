@@ -1,0 +1,23 @@
+PASS  coordinator and 2 shards are up
+PASS  no token -> 401 (got 401)
+PASS  garbage token -> 401 (got 401)
+PASS  benchmark token cannot create tables -> 403 (got 403)
+PASS  admin token creates the table (got 200)
+PASS  read-only token cannot write -> 403 (got 403)
+PASS  token limited to usertable cannot read another table -> 403 (got 403)
+PASS  /health answers without a token
+PASS  /version reports the build
+shard sizes BEFORE: {'shard-a': 988, 'shard-b': 1012}
+PASS  2000 keys loaded
+PASS  autoscaler added a shard under load
+PASS  background migration finished
+shard sizes AFTER: {'shard-a': 600, 'shard-b': 656, 'shard-c': 744}
+PASS  every key is readable after the scale-up
+PASS  autoscaler removed the extra shard after the load stopped
+PASS  scale-down migration finished
+PASS  every key is readable after the scale-down
+shard sizes END: {'shard-a': 988, 'shard-b': 1012}
+actions: ['scale_up', 'scale_down']
+PASS  timeline records scale_up and scale_down
+
+ALL CHECKS PASSED

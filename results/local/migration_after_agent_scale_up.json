@@ -1,0 +1,1 @@
+{"state": "idle", "kind": "join", "shard": "shard-c", "started": 1797088989.066421, "finished": 1797089001.666089, "total": 1807, "moved": 1807, "failed": 0, "ring": ["shard-a", "shard-b", "shard-c"], "fallback_active": false}

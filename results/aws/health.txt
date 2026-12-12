@@ -1,0 +1,1 @@
+{"status": "UP", "service": "coordinator", "version": "75208e6", "uptime_seconds": 30, "shards_in_ring": 2, "migration": "idle"}

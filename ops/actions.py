@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 from observe import http_call
@@ -21,7 +22,9 @@ class Actions:
         self.drain_timeout = drain_timeout
 
     def scale_up(self, shards):
-        shard_id = next_shard_id([s["id"] for s in shards] + self.provisioner.managed())
+        retired = list(self.observer.migration().get("retired", []))
+        retired += [s.strip() for s in os.environ.get("RETIRED_SHARDS", "").split(",") if s.strip()]
+        shard_id = next_shard_id([s["id"] for s in shards] + self.provisioner.managed() + retired)
         ids = self.provisioner.launch(shard_id)
         emit("scale_up", shard=shard_id, replicas=ids)
         return {"ok": True, "shard": shard_id, "replicas": ids}

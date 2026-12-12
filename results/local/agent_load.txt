@@ -1,0 +1,9 @@
+PROPOSAL: none
+no action needed
+
+Reasoning:
+  1. p99 47.74 ms is inside the 40.0-150.0 ms band.
+  2. 2 shards, key skew 1.07, no replica down, no migration running.
+
+Evidence: {"p99_ms": 47.74, "rps": 3676.04, "rps_per_shard": 1838.0, "shards": 2, "skew": 1.07, "total_keys": 5000, "keys_per_shard": {"shard-a": 2414, "shard-b": 2586}, "replicas_down": [], "max_lag_entries": 0, "migration": "idle"}
+Alerts: none

@@ -1,0 +1,125 @@
+===== gradual =====
+first tick above threshold: 16:27:42
+actions: [('16:28:00', 'scale_up', '2'), ('16:33:15', 'scale_down', '3')]
+peak p99: 226.73 at 16:28:25 shards 2
+max shards: 3
+max replicas up: 9
+--- results/aws/gradual-20261212-162317
+shape,phase,threads,started,throughput_ops_s,read_avg_us,read_p99_us,update_p99_us,shards,replicas_up,errors
+gradual,1,2,16:23:30,390.9507923269391,2525.0483187715117,6275,11655,2,6,0
+gradual,2,4,16:24:47,662.1931838248279,3199.3203032300594,10367,17391,2,6,0
+gradual,3,8,16:25:33,913.8540270500793,5724.59534638455,15647,21999,2,6,0
+gradual,4,16,16:26:06,1071.5051075076792,12550.657943309163,25695,29519,2,6,0
+gradual,5,24,16:26:35,1053.9258738802037,21339.190966878556,49887,47199,2,6,0
+gradual,6,32,16:27:03,1061.308239289631,29255.075596280825,58175,54847,2,6,0
+gradual,7,48,16:27:32,995.1899154088572,46773.64248601119,111807,111807,2,6,0
+--- shards before
+[{"id": "shard-a", "in_ring": true, "draining": false, "keys": 7284, "replicas": [{"id": "a1", "url": "http://10.42.16.44:9001", "role": "leader", "up": true, "applied": 95010, "received": 0, "reads": 58701, "lag": 0}, {"id": "a2", "url": "http://10.42.17.128:9001", "role": "follower", "up": true, "applied": 95010, "received": 95010, "reads": 58701, "lag": 0}, {"id": "a3", "url": "http://10.42.16.27:9001", "role": "follower", "up": true, "applied": 95010, "received": 95010, "reads": 58700, "lag": 0}]}, {"id": "shard-b", "in_ring": true, "draining": false, "keys": 7716, "replicas": [{"id": "b1", "url": "http://10.42.17.128:9002", "role": "leader", "up": true, "applied": 116269, "received": 0, "reads": 72763, "lag": 0}, {"id": "b2", "url": "http://10.42.16.27:9002", "role": "follower", "up": true, "applied": 116269, "received": 116269, "reads": 72763, "lag": 0}, {"id": "b3", "url": "http://10.42.16.44:9002", "role": "follower", "up": true, "applied": 116269, "received": 116269, "reads": 72762, "lag": 0}]}]--- shards after
+cat: results/aws/gradual-shards-after.json: No such file or directory
+--- ticks
+time,p50_ms,p95_ms,p99_ms,rps,shards,replicas_up,migration,action
+16:23:26,20.72,46.53,49.32,421.57,2,6,idle,hold
+16:24:35,5.03,9.52,9.92,405.76,2,6,idle,hold
+16:25:43,5.76,19.23,23.85,799.38,2,6,idle,hold
+16:26:51,18.13,41.32,48.26,1062.42,2,6,idle,hold
+16:28:00,38.94,79.18,96.47,1044.94,2,6,idle,scale_up
+16:29:17,,,,0.0,2,6,idle,hold
+16:30:24,,,,0.0,3,9,idle,hold
+16:31:32,,,,0.0,3,9,idle,hold
+16:32:41,,,,0.0,3,9,idle,hold
+16:33:15,,,,0.0,3,9,idle,scale_down
+16:34:16,,,,0.0,2,6,idle,hold
+--- events
+{"ts": 1797093515.32, "event": "tick", "time": "16:38:33", "epoch": 1797093513, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": null, "error_ratio": null, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "warming up"}
+===== spike =====
+Traceback (most recent call last):
+  File "/Users/adrianahryhoryshyna/Downloads/milestone1/scripts/timeline_summary.py", line 4, in <module>
+    rows = list(csv.DictReader(open(sys.argv[1])))
+                               ~~~~^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'results/aws/spike-timeline.csv'
+zsh: no matches found: results/aws/spike-2026*
+--- 
+cat: /phases.csv: No such file or directory
+--- shards before
+cat: results/aws/spike-shards-before.json: No such file or directory
+--- shards after
+cat: results/aws/spike-shards-after.json: No such file or directory
+--- ticks
+awk: can't open file results/aws/spike-timeline.csv
+ source line number 1
+--- events
+grep: results/aws/spike-autoscaler.log: No such file or directory
+===== sustained =====
+first tick above threshold: 17:22:57
+actions: [('17:23:15', 'scale_up', '2'), ('17:30:42', 'scale_down', '3')]
+peak p99: 223.8 at 17:25:07 shards 3
+max shards: 3
+max replicas up: 9
+--- results/aws/sustained-20261212-172232
+shape,phase,threads,started,throughput_ops_s,read_avg_us,read_p99_us,update_p99_us,shards,replicas_up,errors
+sustained,1,48,17:22:46,1019.6798205363516,51913.1808971539,142591,102847,2,6,0
+sustained,2,48,17:23:16,1045.0412791305257,47495.35219834711,100607,92351,2,6,0
+sustained,3,48,17:23:45,1004.5876167833104,50634.8425029829,124415,116287,2,6,0
+sustained,4,48,17:24:15,1047.888504663104,45146.262808921034,92159,83967,2,6,0
+sustained,5,48,17:24:44,879.3527963418924,53234.467429402815,153983,188799,3,9,0
+sustained,6,48,17:25:19,929.4256149699486,56325.96805111821,152831,99839,3,9,0
+sustained,7,48,17:25:51,922.9065403310158,54515.028181212525,128639,164223,3,9,0
+sustained,8,48,17:26:24,977.8675967274031,54476.2861520016,111615,94399,3,9,0
+--- shards before
+[{"id": "shard-a", "in_ring": true, "draining": false, "keys": 22225, "replicas": [{"id": "a1", "url": "http://10.42.16.44:9001", "role": "leader", "up": true, "applied": 329141, "received": 0, "reads": 209362, "lag": 0}, {"id": "a2", "url": "http://10.42.17.128:9001", "role": "follower", "up": true, "applied": 329141, "received": 329141, "reads": 200418, "lag": 0}, {"id": "a3", "url": "http://10.42.16.27:9001", "role": "follower", "up": true, "applied": 329141, "received": 329141, "reads": 200418, "lag": 0}]}, {"id": "shard-b", "in_ring": true, "draining": false, "keys": 23801, "replicas": [{"id": "b1", "url": "http://10.42.17.128:9002", "role": "leader", "up": true, "applied": 359970, "received": 0, "reads": 229964, "lag": 0}, {"id": "b2", "url": "http://10.42.16.27:9002", "role": "follower", "up": true, "applied": 359970, "received": 359970, "reads": 220960, "lag": 0}, {"id": "b3", "url": "http://10.42.16.44:9002", "role": "follower", "up": true, "applied": 359970, "received": 359970, "reads": 220960, "lag": 0}]}]--- shards after
+[{"id": "shard-a", "in_ring": true, "draining": false, "keys": 17236, "replicas": [{"id": "a1", "url": "http://10.42.16.44:9001", "role": "leader", "up": true, "applied": 383900, "received": 0, "reads": 256880, "lag": 0}, {"id": "a2", "url": "http://10.42.17.128:9001", "role": "follower", "up": true, "applied": 383900, "received": 383900, "reads": 228282, "lag": 0}, {"id": "a3", "url": "http://10.42.16.27:9001", "role": "follower", "up": true, "applied": 383900, "received": 383900, "reads": 228282, "lag": 0}]}, {"id": "shard-b", "in_ring": true, "draining": false, "keys": 20482, "replicas": [{"id": "b1", "url": "http://10.42.17.128:9002", "role": "leader", "up": true, "applied": 431540, "received": 0, "reads": 287983, "lag": 0}, {"id": "b2", "url": "http://10.42.16.27:9002", "role": "follower", "up": true, "applied": 431540, "received": 431540, "reads": 261925, "lag": 0}, {"id": "b3", "url": "http://10.42.16.44:9002", "role": "follower", "up": true, "applied": 431540, "received": 431540, "reads": 261924, "lag": 0}]}]--- ticks
+time,p50_ms,p95_ms,p99_ms,rps,shards,replicas_up,migration,action
+17:22:57,30.62,83.76,105.68,891.23,2,6,idle,hold
+17:23:15,36.84,88.94,99.81,1026.06,2,6,idle,scale_up
+17:24:14,37.14,90.42,159.13,980.69,2,6,idle,hold
+17:25:24,41.29,91.91,98.84,873.48,3,9,running,hold
+17:26:55,37.27,90.02,98.9,997.51,3,9,running,hold
+17:28:04,,,,0.0,3,9,idle,hold
+17:29:12,,,,0.0,3,9,idle,hold
+17:30:42,,,,0.0,3,9,idle,scale_down
+--- events
+{"ts": 1797096145.794, "event": "tick", "time": "17:22:24", "epoch": 1797096144, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": null, "error_ratio": null, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "warming up"}
+{"ts": 1797096162.766, "event": "tick", "time": "17:22:40", "epoch": 1797096160, "p50_ms": 21.02, "p95_ms": 46.66, "p99_ms": 49.33, "rps": 364.49, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "p99 49.33ms inside the 20.0-50.0ms band"}
+{"ts": 1797096180.107, "event": "tick", "time": "17:22:57", "epoch": 1797096177, "p50_ms": 30.62, "p95_ms": 83.76, "p99_ms": 105.68, "rps": 891.23, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "p99 105.68ms above 50.0ms for 1/2 ticks"}
+{"ts": 1797096197.336, "event": "tick", "time": "17:23:15", "epoch": 1797096195, "p50_ms": 36.84, "p95_ms": 88.94, "p99_ms": 99.81, "rps": 1026.06, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "scale_up", "reason": "p99 99.81ms above 50.0ms for 2 consecutive ticks"}
+{"ts": 1797096204.626, "event": "scale_up", "shard": "shard-d", "replicas": ["i-0afff4dbe953355b1", "i-09ffc5311e4033fd3", "i-0412686f329aec10a"]}
+{"ts": 1797096222.131, "event": "tick", "time": "17:23:39", "epoch": 1797096219, "p50_ms": 34.43, "p95_ms": 83.02, "p99_ms": 96.79, "rps": 1022.03, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "waiting for shard-d to join the ring"}
+{"ts": 1797096239.315, "event": "tick", "time": "17:23:57", "epoch": 1797096237, "p50_ms": 35.28, "p95_ms": 81.86, "p99_ms": 96.41, "rps": 1018.73, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "waiting for shard-d to join the ring"}
+{"ts": 1797096256.746, "event": "tick", "time": "17:24:14", "epoch": 1797096254, "p50_ms": 37.14, "p95_ms": 90.42, "p99_ms": 159.13, "rps": 980.69, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "waiting for shard-d to join the ring"}
+{"ts": 1797096274.06, "event": "tick", "time": "17:24:31", "epoch": 1797096271, "p50_ms": 32.95, "p95_ms": 79.97, "p99_ms": 96.22, "rps": 1019.25, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "waiting for shard-d to join the ring"}
+{"ts": 1797096292.1, "event": "tick", "time": "17:24:49", "epoch": 1797096289, "p50_ms": 38.68, "p95_ms": 84.55, "p99_ms": 98.65, "rps": 970.25, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096309.858, "event": "tick", "time": "17:25:07", "epoch": 1797096307, "p50_ms": 43.85, "p95_ms": 97.58, "p99_ms": 223.8, "rps": 860.52, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096327.332, "event": "tick", "time": "17:25:24", "epoch": 1797096324, "p50_ms": 41.29, "p95_ms": 91.91, "p99_ms": 98.84, "rps": 873.48, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096344.828, "event": "tick", "time": "17:25:42", "epoch": 1797096342, "p50_ms": 37.37, "p95_ms": 95.48, "p99_ms": 202.25, "rps": 949.05, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096362.287, "event": "tick", "time": "17:25:59", "epoch": 1797096359, "p50_ms": 39.51, "p95_ms": 90.31, "p99_ms": 98.46, "rps": 915.51, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096379.983, "event": "tick", "time": "17:26:17", "epoch": 1797096377, "p50_ms": 38.53, "p95_ms": 93.95, "p99_ms": 174.32, "rps": 918.31, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096418.666, "event": "tick", "time": "17:26:55", "epoch": 1797096415, "p50_ms": 37.27, "p95_ms": 90.02, "p99_ms": 98.9, "rps": 997.51, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096435.429, "event": "tick", "time": "17:27:13", "epoch": 1797096433, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "running", "action": "hold", "reason": "migration in progress"}
+{"ts": 1797096452.361, "event": "tick", "time": "17:27:30", "epoch": 1797096450, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 0s of 180s"}
+{"ts": 1797096469.333, "event": "tick", "time": "17:27:47", "epoch": 1797096467, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 16s of 180s"}
+{"ts": 1797096486.428, "event": "tick", "time": "17:28:04", "epoch": 1797096484, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 33s of 180s"}
+{"ts": 1797096503.367, "event": "tick", "time": "17:28:21", "epoch": 1797096501, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 50s of 180s"}
+{"ts": 1797096520.306, "event": "tick", "time": "17:28:38", "epoch": 1797096518, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 67s of 180s"}
+{"ts": 1797096537.36, "event": "tick", "time": "17:28:55", "epoch": 1797096535, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 84s of 180s"}
+{"ts": 1797096555.297, "event": "tick", "time": "17:29:12", "epoch": 1797096552, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 101s of 180s"}
+{"ts": 1797096572.269, "event": "tick", "time": "17:29:30", "epoch": 1797096570, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 119s of 180s"}
+{"ts": 1797096610.278, "event": "tick", "time": "17:30:07", "epoch": 1797096607, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 157s of 180s"}
+{"ts": 1797096627.952, "event": "tick", "time": "17:30:25", "epoch": 1797096625, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "hold", "reason": "low load for 174s of 180s"}
+{"ts": 1797096645.137, "event": "tick", "time": "17:30:42", "epoch": 1797096642, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 3, "replicas_up": 9, "migration": "idle", "action": "scale_down", "reason": "no traffic below 20.0ms for 192s"}
+{"ts": 1797096700.854, "event": "scale_down", "shard": "shard-d", "moved": 18354}
+{"ts": 1797096717.794, "event": "tick", "time": "17:31:55", "epoch": 1797096715, "p50_ms": null, "p95_ms": null, "p99_ms": null, "rps": 0.0, "error_ratio": 0.0, "shards": 2, "replicas_up": 6, "migration": "idle", "action": "hold", "reason": "cooldown, 47s left"}
+===== health =====
+{"status": "UP", "service": "coordinator", "version": "75208e6", "uptime_seconds": 30, "shards_in_ring": 2, "migration": "idle"}
+{"service": "coordinator", "version": "75208e6", "started_at": 1797090289}
+===== audit =====
+{"ts": 1797088988.955, "user": "adrianahryhoryshyna", "approved": true, "proposal": {"action": "scale_up", "target": "new shard", "summary": "add shard 3 of 4", "reasoning": ["p99 is 45.98 ms against a scale-up threshold of 15.0 ms and an SLO of 200 ms.", "The load is 3663.89 req/s, 1831.9 req/s per shard. Each shard serialises its writes under one lock and an fsync (ADR-0009).", "No replica is down and no migration is running, so the latency is capacity and not a failure.", "A new shard takes about 1/3 of the keys (~1666 of 5000) through a background migration.", "Cost: 3 more instances until the load drops."], "evidence": {"p99_ms": 45.98, "rps": 3663.89, "rps_per_shard": 1831.9, "shards": 2, "skew": 1.07, "total_keys": 5000, "keys_per_shard": {"shard-a": 2414, "shard-b": 2586}, "replicas_down": [], "max_lag_entries": 0, "migration": "idle"}, "alerts": [], "created": 1797088970.550841}, "result": {"ok": true, "shard": "shard-c", "replicas": ["c1", "c2", "c3"]}}
+===== screenshots =====
+docs/m5:
+aws-gradual.svg
+aws-spike.svg
+aws-sustained.svg
+local-autoscale.svg
+local-load.csv
+local-timeline.csv
+report.md
+shots

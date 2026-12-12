@@ -1,0 +1,19 @@
+PASS  2 shards x 3 replicas registered, 1 leader each
+PASS  API smoke test (CRUD + quorum read right after a write)
+      shard-a: keys=499 applied per replica=[499, 499, 499]
+      shard-b: keys=501 applied per replica=[504, 504, 504]
+PASS  1000 writes committed, all replicas hold the same log
+      reads served per replica: {'a1': 291, 'a2': 292, 'a3': 291, 'b1': 309, 'b2': 308, 'b3': 309}
+PASS  shard-a: read load is even over its 3 replicas [291, 292, 291]
+PASS  shard-b: read load is even over its 3 replicas [309, 308, 309]
+PASS  reads fine with a follower down (R=2 of the other 2)
+PASS  a3 recovered its own log, then received only the 156 missed entries (not all 655)
+PASS  leader a1 down: shard-a writes fail, shard-b writes work (23 ok, 17 failed)
+PASS  all 1323 committed keys readable with a leader down
+      a1 restarted and replayed 655 log entries from its file
+PASS  after the leader restart nothing was lost and writes work again
+PASS  shard-c joined, keys moved {'shard-a': 421, 'shard-b': 446, 'shard-c': 473}, none lost or duplicated
+PASS  remove shard-b is accepted and runs in the background: {"id": "shard-b", "state": "draining"}
+PASS  shard-b removed, all keys still readable
+
+ALL CHECKS PASSED

@@ -1,0 +1,7 @@
+[OVERALL], RunTime(ms), 13864
+[OVERALL], Throughput(ops/sec), 721.3
+[INSERT], Operations, 10000
+[INSERT], AverageLatency(us), 21942
+[INSERT], 95thPercentileLatency(us), 35515
+[INSERT], 99thPercentileLatency(us), 38384
+[INSERT], Return=OK, 10000

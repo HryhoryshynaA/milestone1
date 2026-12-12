@@ -1,0 +1,5 @@
+first tick above threshold: 16:41:35
+actions: [('16:41:52', 'scale_up', '2')]
+peak p99: 224.38 at 16:42:17 shards 2
+max shards: 2
+max replicas up: 6

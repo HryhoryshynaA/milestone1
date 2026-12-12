@@ -124,10 +124,11 @@ def main():
 
     timeline = os.path.join(TMP, "timeline.csv")
     scaler = spawn([sys.executable, os.path.join(OPS, "autoscaler.py"), "--coordinator", COORD, "--provider", "local",
-                    "--interval", "5", "--timeline", timeline, "--workdir", os.path.join(TMP, "scaler")],
+                    "--interval", "5", "--timeline", timeline, "--workdir", os.path.join(TMP, "scaler")] + (["--sd-file", os.environ["SD_FILE"]] if os.environ.get("SD_FILE") else []),
                    "autoscaler.log", KV_ADMIN_TOKEN=TOKENS["admin"], KV_OBSERVER_TOKEN=TOKENS["observer"],
                    UP_P99_MS=os.environ.get("UP_P99_MS", "60"), DOWN_P99_MS=os.environ.get("DOWN_P99_MS", "25"),
                    UP_TICKS=2, DOWN_MINUTES=0.6, COOLDOWN_SECONDS=20, MAX_SHARDS=3, MIN_REQUESTS=20)
+    time.sleep(int(os.environ.get("PRE_LOAD_PAUSE", "0")))
     load = spawn([sys.executable, os.path.join(ROOT, "benchmark", "shape.py"), COORD, "--shape", "sustained",
                   "--duration", str(LOAD_SECONDS), "--low", "4", "--high", os.environ.get("HIGH", "24"), "--keys", str(KEYS),
                   "--no-preload", "--out", os.path.join(TMP, "load.csv")], "load.log", KV_TOKEN=TOKENS["benchmark"])

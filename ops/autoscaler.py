@@ -20,11 +20,13 @@ COLUMNS = ["time", "epoch", "p50_ms", "p95_ms", "p99_ms", "rps", "error_ratio", 
 
 class Autoscaler:
     def __init__(self, coordinator, observer, provisioner, policy, admin_token=None, timeline=None,
-                 sleep=time.sleep, clock=time.time, drain_timeout=900):
+                 sleep=time.sleep, clock=time.time, drain_timeout=900, join_timeout=None):
         self.observer = observer
         self.provisioner = provisioner
         self.policy = policy
         self.state = PolicyState()
+        self.join_timeout = join_timeout if join_timeout is not None else float(os.environ.get("JOIN_TIMEOUT_SECONDS", "600"))
+        self.pending_since = {}
         self.timeline = timeline
         self.sleep = sleep
         self.clock = clock
@@ -39,7 +41,7 @@ class Autoscaler:
         shards = self.observer.cluster()
         summary = summarize(shards)
         migration = self.observer.migration()
-        pending = [s for s in self.provisioner.managed() if s not in summary["shard_ids"]]
+        pending = self.stuck_free_pending(summary, now)
         if snap is None:
             decision = ("hold", "warming up")
         else:
@@ -51,6 +53,19 @@ class Autoscaler:
         elif decision[0] == "scale_down":
             self.scale_down(summary)
         return decision
+
+    def stuck_free_pending(self, summary, now):
+        pending = [s for s in self.provisioner.managed() if s not in summary["shard_ids"]]
+        self.pending_since = {s: self.pending_since.get(s, now) for s in pending}
+        waiting = []
+        for shard in pending:
+            if now - self.pending_since[shard] > self.join_timeout:
+                emit("join_timeout", shard=shard, waited_seconds=int(now - self.pending_since[shard]))
+                self.provisioner.terminate(shard)
+                del self.pending_since[shard]
+            else:
+                waiting.append(shard)
+        return waiting
 
     def scale_down(self, summary):
         candidates = [s for s in self.provisioner.managed() if s in summary["shard_ids"]]

@@ -1,0 +1,82 @@
+/Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_agent.py:109: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp_jyselg7/audit.jsonl' mode='r' encoding='UTF-8'>
+  entry = json.loads(open(path).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................{"ts": 1797085842.479, "service": "r1", "trace_id": "b950f7e5d1f5460c", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 503, "ms": 0.58, "sub": "tester"}
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 503: 'Service Unavailable'>
+  _warnings.warn(self.warn_message, ResourceWarning)
+.{"ts": 1797085842.48, "service": "r1", "trace_id": "ac66826910e14195", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 401, "ms": 0.07}
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 401: 'Unauthorized'>
+  _warnings.warn(self.warn_message, ResourceWarning)
+.{"ts": 1797085842.481, "service": "r1", "trace_id": "22df1eb24feb43f6", "event": "request", "method": "GET", "route": "/shards", "status": 403, "ms": 0.08, "sub": "tester"}
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/tempfile.py:484: ResourceWarning: Implicitly cleaning up <HTTPError 403: 'Forbidden'>
+  _warnings.warn(self.warn_message, ResourceWarning)
+{"ts": 1797085842.482, "service": "r1", "trace_id": "cf28ba1eb3d74007", "event": "request", "method": "DELETE", "route": "/shards/{id}", "status": 403, "ms": 0.19, "sub": "tester"}
+{"ts": 1797085842.482, "service": "r1", "trace_id": "e4352280801348d5", "event": "request", "method": "POST", "route": "/rebalance", "status": 403, "ms": 0.04, "sub": "tester"}
+{"ts": 1797085842.483, "service": "r1", "trace_id": "048bc775a3774ccc", "event": "request", "method": "POST", "route": "/tables", "status": 403, "ms": 0.07, "sub": "tester"}
+.{"ts": 1797085842.483, "service": "r1", "trace_id": "77ef24eb584b44ba", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 401, "ms": 0.06}
+.{"ts": 1797085842.484, "service": "r1", "trace_id": "66d533343f45445b", "event": "request", "method": "POST", "route": "/tables/{table}/records/{pk}", "status": 403, "ms": 0.11, "sub": "tester"}
+{"ts": 1797085842.484, "service": "r1", "trace_id": "d31b7845e12d48a0", "event": "request", "method": "DELETE", "route": "/tables/{table}/records/{pk}", "status": 403, "ms": 0.07, "sub": "tester"}
+.{"ts": 1797085842.484, "service": "r1", "trace_id": "1428df55557b4e32", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 401, "ms": 0.02}
+.{"ts": 1797085842.485, "service": "r1", "trace_id": "e3af39d43fb94eee", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 403, "ms": 0.06, "sub": "tester"}
+..{"ts": 1797085842.487, "service": "r1", "trace_id": "6bfe629fe4c144cb", "event": "request", "method": "GET", "route": "/tables/{table}/records/{pk}", "status": 503, "ms": 0.06, "sub": "tester"}
+{"ts": 1797085842.487, "service": "r1", "trace_id": "ddf5b6c804ae4cd8", "event": "request", "method": "GET", "route": "/migration", "status": 200, "ms": 0.06, "sub": "tester"}
+...............{"ts": 1797085842.99, "service": "r1", "trace_id": "-", "event": "lww_discarded", "key": "k", "incoming": [200, "c1"], "current": [300, "c1"]}
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpu2uqvqcr/log.jsonl'>
+  replica.STATE = replica.State(self.dir, fsync=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpvpp7k1td/log.jsonl'>
+  replica.STATE = replica.State(self.dir, fsync=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+{"ts": 1797085842.992, "service": "r1", "trace_id": "-", "event": "lww_discarded", "key": "k", "incoming": [100, "c1"], "current": [200, "c1"]}
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpzyqoh1gt/log.jsonl'>
+  replica.STATE = replica.State(self.dir, fsync=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+{"ts": 1797085842.992, "service": "r1", "trace_id": "-", "event": "lww_discarded", "key": "k", "incoming": [100, "writer-a"], "current": [100, "writer-b"]}
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp2f9q_x33/log.jsonl'>
+  replica.STATE = replica.State(self.dir, fsync=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+{"ts": 1797085842.992, "service": "r1", "trace_id": "-", "event": "lww_discarded", "key": "k", "incoming": [100, "c1"], "current": [500, "c1"]}
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp0do47y4l/log.jsonl'>
+  replica.STATE = replica.State(self.dir, fsync=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_lww.py:55: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp7rih8hjn/log.jsonl'>
+  replica.STATE = again
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+{"ts": 1797085842.993, "service": "r1", "trace_id": "-", "event": "lww_discarded", "key": "k", "incoming": [100, "c1"], "current": [200, "c9"]}
+.{"ts": 1797085842.993, "event": "tick_failed", "error": "down"}
+.{"ts": 1797085842.993, "event": "tick", "time": "14:30:42", "epoch": 1797085842, "p50_ms": null, "p95_ms": null, "p99_ms": 5, "rps": 50, "error_ratio": 0, "shards": 3, "replicas_up": 3, "migration": "idle", "action": "scale_down", "reason": "p99 5ms below 40ms for 0s"}
+{"ts": 1797085842.993, "event": "scale_down", "shard": "shard-c", "moved": 7}
+.{"ts": 1797085842.993, "event": "tick", "time": "14:30:42", "epoch": 1797085842, "p50_ms": null, "p95_ms": null, "p99_ms": 5, "rps": 50, "error_ratio": 0, "shards": 3, "replicas_up": 3, "migration": "idle", "action": "scale_down", "reason": "p99 5ms below 40ms for 0s"}
+{"ts": 1797085842.993, "event": "scale_down_skipped", "reason": "no autoscaled shard to remove"}
+.{"ts": 1797085842.993, "event": "tick", "time": "14:30:42", "epoch": 1797085842, "p50_ms": null, "p95_ms": null, "p99_ms": 400, "rps": 50, "error_ratio": 0, "shards": 2, "replicas_up": 2, "migration": "idle", "action": "scale_up", "reason": "p99 400ms above 150ms for 1 consecutive ticks"}
+{"ts": 1797085842.993, "event": "scale_up", "shard": "shard-c", "replicas": ["shard-c-1"]}
+...................../Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_replica.py:21: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp6tkqoe3f/log.jsonl'>
+  State(d).append([(1, "a", b"x"), (2, "b", b"y")])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_replica.py:27: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp6tkqoe3f/log.jsonl'>
+  self.assertEqual(len(State(d).log), 3)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp6tkqoe3f/log.jsonl'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_replica.py:34: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpwil3sed3/log.jsonl'>
+  self.assertEqual([e[0] for e in State(d).log], [1, 2])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_replica.py:35: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpwil3sed3/log.jsonl'>
+  self.assertEqual(State(d).store["a"], (2, b"2"))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpwil3sed3/log.jsonl'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/adrianahryhoryshyna/Downloads/milestone1/tests/test_replica.py:13: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpc2_4du9r/log.jsonl'>
+  State(d).append([(1, "a", b"x"), (2, "b", b"y"), (3, "a", None)])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.0/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/case.py:615: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmpc2_4du9r/log.jsonl'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+......
+----------------------------------------------------------------------
+Ran 78 tests in 0.669s
+
+OK
+<sys>:0: ResourceWarning: unclosed file <_io.BufferedWriter name='/var/folders/pk/wtcw67tx2m92cg_8s52b2hlm0000gn/T/tmp7rih8hjn/log.jsonl'>

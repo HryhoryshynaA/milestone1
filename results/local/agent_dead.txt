@@ -1,0 +1,10 @@
+PROPOSAL: none  ->  a2
+repair a2 first; scaling does not fix a failed node
+
+Reasoning:
+  1. 1 replica(s) are unreachable: a2.
+  2. A dead replica or leader is a failure, not a capacity problem. A new shard would not take its traffic over.
+  3. A dead leader fails every write of its shard (there is no election, ADR-0007). Restart it and let the followers catch up.
+
+Evidence: {"p99_ms": 9.64, "rps": 0.97, "rps_per_shard": 0.5, "shards": 2, "skew": 1.07, "total_keys": 5000, "keys_per_shard": {"shard-a": 2414, "shard-b": 2586}, "replicas_down": ["a2"], "max_lag_entries": 0, "migration": "idle"}
+Alerts: NodeDown(a2)

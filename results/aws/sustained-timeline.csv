@@ -1,0 +1,29 @@
+time,epoch,p50_ms,p95_ms,p99_ms,rps,error_ratio,shards,replicas_up,migration,action,reason
+17:22:24,1797096144,,,,,,2,6,idle,hold,warming up
+17:22:40,1797096160,21.02,46.66,49.33,364.49,0.0,2,6,idle,hold,p99 49.33ms inside the 20.0-50.0ms band
+17:22:57,1797096177,30.62,83.76,105.68,891.23,0.0,2,6,idle,hold,p99 105.68ms above 50.0ms for 1/2 ticks
+17:23:15,1797096195,36.84,88.94,99.81,1026.06,0.0,2,6,idle,scale_up,p99 99.81ms above 50.0ms for 2 consecutive ticks
+17:23:39,1797096219,34.43,83.02,96.79,1022.03,0.0,2,6,idle,hold,waiting for shard-d to join the ring
+17:23:57,1797096237,35.28,81.86,96.41,1018.73,0.0,2,6,idle,hold,waiting for shard-d to join the ring
+17:24:14,1797096254,37.14,90.42,159.13,980.69,0.0,2,6,idle,hold,waiting for shard-d to join the ring
+17:24:31,1797096271,32.95,79.97,96.22,1019.25,0.0,2,6,idle,hold,waiting for shard-d to join the ring
+17:24:49,1797096289,38.68,84.55,98.65,970.25,0.0,3,9,running,hold,migration in progress
+17:25:07,1797096307,43.85,97.58,223.8,860.52,0.0,3,9,running,hold,migration in progress
+17:25:24,1797096324,41.29,91.91,98.84,873.48,0.0,3,9,running,hold,migration in progress
+17:25:42,1797096342,37.37,95.48,202.25,949.05,0.0,3,9,running,hold,migration in progress
+17:25:59,1797096359,39.51,90.31,98.46,915.51,0.0,3,9,running,hold,migration in progress
+17:26:17,1797096377,38.53,93.95,174.32,918.31,0.0,3,9,running,hold,migration in progress
+17:26:55,1797096415,37.27,90.02,98.9,997.51,0.0,3,9,running,hold,migration in progress
+17:27:13,1797096433,,,,0.0,0.0,3,9,running,hold,migration in progress
+17:27:30,1797096450,,,,0.0,0.0,3,9,idle,hold,low load for 0s of 180s
+17:27:47,1797096467,,,,0.0,0.0,3,9,idle,hold,low load for 16s of 180s
+17:28:04,1797096484,,,,0.0,0.0,3,9,idle,hold,low load for 33s of 180s
+17:28:21,1797096501,,,,0.0,0.0,3,9,idle,hold,low load for 50s of 180s
+17:28:38,1797096518,,,,0.0,0.0,3,9,idle,hold,low load for 67s of 180s
+17:28:55,1797096535,,,,0.0,0.0,3,9,idle,hold,low load for 84s of 180s
+17:29:12,1797096552,,,,0.0,0.0,3,9,idle,hold,low load for 101s of 180s
+17:29:30,1797096570,,,,0.0,0.0,3,9,idle,hold,low load for 119s of 180s
+17:30:07,1797096607,,,,0.0,0.0,3,9,idle,hold,low load for 157s of 180s
+17:30:25,1797096625,,,,0.0,0.0,3,9,idle,hold,low load for 174s of 180s
+17:30:42,1797096642,,,,0.0,0.0,3,9,idle,scale_down,no traffic below 20.0ms for 192s
+17:31:55,1797096715,,,,0.0,0.0,2,6,idle,hold,"cooldown, 47s left"
