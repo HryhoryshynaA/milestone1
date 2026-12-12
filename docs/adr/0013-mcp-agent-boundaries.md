@@ -1,5 +1,5 @@
 # ADR-0013: What an AI agent may do through MCP, and how it is authorised
-- Status: accepted (M4)
+- Status: accepted (M4). Scope selection changed in M5: see ADR-0014 (the scopes now come from a signed token, `KV_TOKEN`).
 
 ## Context
 An AI agent (Claude, n8n, ...) can call tools we expose. An agent can be wrong, can be tricked by text it reads

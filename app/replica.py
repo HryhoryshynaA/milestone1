@@ -207,13 +207,14 @@ def collect():
 
 
 class Replica(BaseHandler):
+    def health(self):
+        return True, {"shard": SHARD, "replica": RID, "role": ROLE, "applied": len(STATE.log)}
+
     def handle_any(self, method):
         global READS
         try:
             data = self.body()
             p = self.path
-            if p == "/health":
-                return self.send(200, "ok")
             if p == "/status":
                 return self.send(200, {"shard": SHARD, "id": RID, "role": ROLE, "applied": len(STATE.log),
                                        "received": RECEIVED, "reads": READS, "match": dict(MATCH)})

@@ -16,8 +16,6 @@ class Shard(BaseHandler):
         try:
             data = self.body()
             p = self.path
-            if p == "/health":
-                return self.send(200, "ok")
             if p == "/count":
                 return self.send(200, {"count": len(STORE)})
             if p == "/keys":

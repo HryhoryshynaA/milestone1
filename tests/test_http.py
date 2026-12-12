@@ -4,11 +4,11 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
-from common import BaseHandler  # noqa: E402
+from common import BaseHandler
 
 
 def handler(headers, raw):
-    h = BaseHandler.__new__(BaseHandler)   # no socket needed to test body parsing
+    h = BaseHandler.__new__(BaseHandler)
     h.headers, h.rfile = headers, io.BytesIO(raw)
     return h
 

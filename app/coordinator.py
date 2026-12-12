@@ -1,4 +1,3 @@
-
 import http.client
 import itertools
 import json
@@ -9,11 +8,18 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote
 
+import auth
 import obs
 from common import BaseHandler, Client, serve
 from ring import Ring
 
 RING = Ring(int(os.environ.get("VNODES", "128")))
+PREV = None
+MIGRATION = {"state": "idle", "kind": None, "shard": None, "started": None, "finished": None,
+             "total": 0, "moved": 0, "failed": 0}
+MIG_LOCK = threading.Lock()
+MIGRATION_WORKERS = int(os.environ.get("MIGRATION_WORKERS", "4"))
+AUTH_SECRET = os.environ.get("AUTH_SECRET", "")
 R = int(os.environ.get("READ_QUORUM", "2"))
 SHARDS = {}
 RETIRED = set()
@@ -83,30 +89,93 @@ def quorum_read(sid, urls, path, trace="-"):
     return max(results, key=lambda r: r[0]) if len(results) >= R else None
 
 
-def rebalance(sources):
-    moved = 0
-    th = {"X-Trace-Id": "rebalance-" + obs.new_trace_id()[:8]}
-    for sid, leader in sources:
-        _, _, raw = WRITE_CLIENT.request(leader, "GET", "/keys", headers=th)
-        for key in json.loads(raw):
-            new = RING.get(key)
-            if new == sid:
-                continue
-            st, h, value = WRITE_CLIENT.request(leader, "GET", data_path(key), headers=th)
-            if st != 200:
-                continue
-            stamp = {**th, "X-Timestamp": h.get("x-timestamp", "0"), "X-Writer": h.get("x-writer", "")}
-            for _ in range(5):
-                st, _, _ = WRITE_CLIENT.request(SHARDS[new]["leader"], "PUT", data_path(key), value, stamp)
-                if st == 200:
-                    break
-                time.sleep(1)
-            else:
-                print("rebalance: could not move", key, flush=True)
-                continue
-            WRITE_CLIENT.request(leader, "DELETE", data_path(key), headers=th)
-            moved += 1
-    return moved
+def put_with_retry(dst, path, value, headers):
+    for _ in range(5):
+        st, _, _ = WRITE_CLIENT.request(dst, "PUT", path, value, headers)
+        if st == 200:
+            return True
+        time.sleep(1)
+    return False
+
+
+def move_key(key, src, dst, th):
+    path = data_path(key)
+    for _ in range(3):
+        st, h, value = WRITE_CLIENT.request(src, "GET", path, headers=th)
+        if st != 200:
+            return True
+        stamp = {**th, "X-Timestamp": h.get("x-timestamp", "0"), "X-Writer": h.get("x-writer", "")}
+        if not put_with_retry(dst, path, value, stamp):
+            return False
+        st2, h2, _ = WRITE_CLIENT.request(src, "HEAD", path, headers=th)
+        if st2 == 200 and h2.get("x-timestamp") == h.get("x-timestamp"):
+            WRITE_CLIENT.request(src, "DELETE", path, headers=th)
+            return True
+        if st2 == 404:
+            tombstone = {**th, "X-Timestamp": h2.get("x-timestamp", "0"), "X-Writer": h2.get("x-writer", "")}
+            WRITE_CLIENT.request(dst, "DELETE", path, headers=tombstone)
+            return True
+    return False
+
+
+def migrate_one(key, src, dst_sid, th):
+    try:
+        with LOCK:
+            dst = SHARDS[dst_sid]["leader"]
+        ok = move_key(key, src, dst, th)
+    except (OSError, http.client.HTTPException, KeyError) as e:
+        obs.log("migration_key_failed", th["X-Trace-Id"], key=key, error=str(e))
+        ok = False
+    with MIG_LOCK:
+        MIGRATION["moved" if ok else "failed"] += 1
+
+
+def run_migration():
+    global PREV
+    trace = "migration-" + obs.new_trace_id()[:8]
+    th = {"X-Trace-Id": trace}
+    try:
+        with LOCK:
+            sources = [(sid, g["leader"]) for sid, g in SHARDS.items() if g["leader"]]
+        plan = []
+        for sid, leader in sources:
+            keys = json.loads(WRITE_CLIENT.request(leader, "GET", "/keys", headers=th)[2])
+            plan += [(k, leader, RING.get(k)) for k in keys if RING.get(k) != sid]
+        with MIG_LOCK:
+            MIGRATION["total"] = len(plan)
+        with ThreadPoolExecutor(MIGRATION_WORKERS) as pool:
+            list(pool.map(lambda p: migrate_one(p[0], p[1], p[2], th), plan))
+    except Exception as e:
+        obs.log("migration_failed", trace, error=str(e))
+        with MIG_LOCK:
+            MIGRATION["failed"] += 1
+    with LOCK:
+        clean = MIGRATION["failed"] == 0
+        MIGRATION["finished"] = time.time()
+        MIGRATION["state"] = "idle" if clean else "partial"
+        if clean:
+            PREV = None
+            for sid in [s for s, g in SHARDS.items() if g.get("draining")]:
+                RETIRED.add(sid)
+                del SHARDS[sid]
+    obs.log("migration_finished", trace, **{k: MIGRATION[k] for k in ("kind", "shard", "total", "moved", "failed", "state")})
+
+
+def begin_migration(kind, target, prev):
+    global PREV
+    PREV = prev
+    with MIG_LOCK:
+        MIGRATION.update(state="running", kind=kind, shard=target, started=time.time(), finished=None,
+                         total=0, moved=0, failed=0)
+    threading.Thread(target=run_migration, daemon=True).start()
+
+
+def prev_owner(key, sid):
+    prev = PREV
+    if prev is None or not prev.shards():
+        return None
+    old = prev.get(key)
+    return old if old != sid and old in SHARDS else None
 
 
 def register(d):
@@ -121,24 +190,36 @@ def register(d):
         g["replicas"][rid] = {"url": url, "role": role}
         if role == "leader":
             g["leader"], g["w"] = url, w
-        moved = 0
-        if g["leader"] and len(g["replicas"]) >= g["w"] and sid not in RING.shards():
-            before = [(s, SHARDS[s]["leader"]) for s in RING.shards()]
+        eligible = g["leader"] and len(g["replicas"]) >= g["w"] and sid not in RING.shards() and not g.get("draining")
+        if eligible and MIGRATION["state"] != "running":
+            prev = RING.copy()
             RING.add(sid)
-            moved = rebalance(before)
-        return {"moved": moved}
+            if prev.shards():
+                begin_migration("join", sid, prev)
+        return {"in_ring": sid in RING.shards(), "migration": MIGRATION["state"]}
 
 
 def remove_shard(sid):
     with LOCK:
+        if MIGRATION["state"] == "running":
+            raise ValueError("a migration is already running")
+        if sid not in RING.shards():
+            raise ValueError("shard is not in the ring")
         if len(RING.shards()) == 1:
             raise ValueError("cannot remove the last shard")
-        leader = SHARDS[sid]["leader"]
+        prev = RING.copy()
         RING.remove(sid)
-        moved = rebalance([(sid, leader)])
-        RETIRED.add(sid)
-        del SHARDS[sid]
-        return {"id": sid, "moved": moved}
+        SHARDS[sid]["draining"] = True
+        begin_migration("drain", sid, prev)
+        return {"id": sid, "state": "draining"}
+
+
+def rebalance():
+    with LOCK:
+        if MIGRATION["state"] == "running":
+            raise ValueError("a migration is already running")
+        begin_migration("rebalance", None, PREV or RING.copy())
+        return {"state": "running"}
 
 
 def shard_status():
@@ -154,11 +235,15 @@ def shard_status():
             except Exception:
                 pass
             reps.append(info)
+        leader_applied = next((r["applied"] for r in reps if r["url"] == g["leader"] and r["applied"] is not None), None)
+        for r in reps:
+            r["lag"] = None if leader_applied is None or r["applied"] is None else leader_applied - r["applied"]
         try:
             keys = json.loads(CLIENT.request(g["leader"], "GET", "/count")[2])["count"]
         except Exception:
             keys = None
-        out.append({"id": sid, "in_ring": sid in RING.shards(), "keys": keys, "replicas": reps})
+        out.append({"id": sid, "in_ring": sid in RING.shards(), "draining": bool(g.get("draining")),
+                    "keys": keys, "replicas": reps})
     return out
 
 
@@ -170,16 +255,53 @@ def collect():
     lines = obs.gauge_lines("kv_shard_keys", "Keys held by the shard leader (-1 = leader unreachable)", keys)
     lines += obs.gauge_lines("kv_shard_in_ring", "1 if the shard takes part in the hash ring", ring)
     lines += obs.gauge_lines("kv_replica_up", "1 if the coordinator can reach the replica", up)
+    lines += obs.gauge_lines("kv_shards_in_ring", "Shards taking part in the hash ring", [({}, len(RING.shards()))])
+    with MIG_LOCK:
+        mig = dict(MIGRATION)
+    lines += obs.gauge_lines("kv_migration_running", "1 while keys are being moved between shards", [({}, int(mig["state"] == "running"))])
+    lines += obs.gauge_lines("kv_migration_keys_total", "Keys to move in the current or last migration", [({}, mig["total"])])
+    lines += obs.gauge_lines("kv_migration_keys_moved", "Keys moved so far in the current or last migration", [({}, mig["moved"])])
+    lines += obs.gauge_lines("kv_migration_keys_failed", "Keys that could not be moved in the current or last migration", [({}, mig["failed"])])
     return lines
 
 
 class Coordinator(BaseHandler):
+    def health(self):
+        in_ring = len(RING.shards())
+        return in_ring > 0, {"shards_in_ring": in_ring, "migration": MIGRATION["state"]}
+
+    def authorize(self, method, path):
+        scope, table = auth.required(method, path)
+        if scope is None or not AUTH_SECRET:
+            return True
+        header = self.headers.get("Authorization", "")
+        token = header[7:] if header.startswith("Bearer ") else self.headers.get("X-Api-Token", "")
+        if not token:
+            self.send(401, {"error": "missing bearer token"}, {"WWW-Authenticate": "Bearer"})
+            return False
+        try:
+            self.claims = auth.verify(AUTH_SECRET, token)
+        except auth.AuthError as e:
+            self.send(401, {"error": str(e)}, {"WWW-Authenticate": 'Bearer error="invalid_token"'})
+            return False
+        self.principal = self.claims["sub"]
+        if not auth.allows(self.claims, scope, table):
+            detail = f" on table '{table}'" if table else ""
+            self.send(403, {"error": f"token does not grant '{scope}'{detail}"})
+            return False
+        return True
+
     def handle_any(self, method):
         try:
             raw = self.body()
             path = self.path.split("?")[0]
-            if path == "/health":
-                return self.send(200, "ok")
+            if not self.authorize(method, path):
+                return
+            if path == "/migration" and method == "GET":
+                with MIG_LOCK:
+                    return self.send(200, {**MIGRATION, "ring": RING.shards(), "fallback_active": PREV is not None})
+            if path == "/rebalance" and method == "POST":
+                return self.send(202, rebalance())
             if path == "/tables":
                 return self.tables(method, raw)
             if path.startswith("/tables/"):
@@ -203,7 +325,7 @@ class Coordinator(BaseHandler):
                 if len(parts) == 3 and method == "DELETE":
                     if parts[2] not in SHARDS:
                         return self.send(404, {"error": "unknown shard"})
-                    return self.send(200, remove_shard(parts[2]))
+                    return self.send(202, remove_shard(parts[2]))
             self.send(404, {"error": "not found"})
         except ValueError as e:
             self.send(409, {"error": str(e)})
@@ -245,6 +367,14 @@ class Coordinator(BaseHandler):
         with LOCK:
             self.send(200, shard_status())
 
+    def stamp(self):
+        trusted = not AUTH_SECRET or (self.claims is not None and "admin" in self.claims["scopes"])
+        raw_ts = self.headers.get("X-Timestamp") if trusted else None
+        ts = int(raw_ts) if raw_ts else next_ts()
+        default_writer = self.claims["sub"] if self.claims else WRITER_ID
+        writer = (self.headers.get("X-Writer") if trusted else None) or default_writer
+        return {"X-Trace-Id": self.trace, "X-Timestamp": str(ts), "X-Writer": writer}
+
     def record(self, method, table, pk, raw):
         if method not in ("GET", "HEAD", "POST", "PUT", "DELETE"):
             return self.send(405, {"error": "method not allowed"})
@@ -259,19 +389,37 @@ class Coordinator(BaseHandler):
             g = SHARDS[sid]
             leader = g["leader"]
             urls = [g["replicas"][r]["url"] for r in sorted(g["replicas"])]
+            old = prev_owner(key, sid)
+            old_g = SHARDS[old] if old else None
+            old_leader = old_g["leader"] if old_g else None
+            old_urls = [old_g["replicas"][r]["url"] for r in sorted(old_g["replicas"])] if old_g else []
         path = data_path(key)
         if method in ("POST", "PUT", "DELETE"):
             try:
-                ts = int(self.headers.get("X-Timestamp") or next_ts())
+                hdr = self.stamp()
             except ValueError:
                 return self.send(400, {"error": "X-Timestamp must be an integer (microseconds)"})
-            writer = self.headers.get("X-Writer") or WRITER_ID
-            hdr = {"X-Trace-Id": self.trace, "X-Timestamp": str(ts), "X-Writer": writer}
-            status, h, data = WRITE_CLIENT.request(leader, method, path, raw if method != "DELETE" else None, hdr)
-            return self.send(status, data, {"X-Timestamp": str(ts), "X-Write-Applied": h.get("x-write-applied", "true") if status == 200 else "false"})
+            if method == "POST" and old:
+                existing = quorum_read(old, old_urls, path, self.trace)
+                if existing is None:
+                    return self.send(503, {"error": "cannot verify the key on the shard that is being drained"})
+                if existing[1] == 200:
+                    return self.send(409, b"key exists")
+            body = raw if method != "DELETE" else None
+            status, h, data = WRITE_CLIENT.request(leader, method, path, body, hdr)
+            if method == "DELETE" and old:
+                old_status, _, _ = WRITE_CLIENT.request(old_leader, "DELETE", path, None, hdr)
+                if status == 404 and old_status == 200:
+                    status, data = 200, b""
+            return self.send(status, data, {"X-Timestamp": hdr["X-Timestamp"],
+                                            "X-Write-Applied": h.get("x-write-applied", "true") if status == 200 else "false"})
         best = quorum_read(sid, urls, path, self.trace)
         if best is None:
             return self.send(503, {"error": f"fewer than {R} replicas answered"})
+        if best[1] != 200 and old:
+            fallback = quorum_read(old, old_urls, path, self.trace)
+            if fallback is not None and fallback[1] == 200:
+                best = fallback
         (ts, ver), status, data = best
         self.send(200 if status == 200 else 404, data if status == 200 else b"",
                   {"X-Version": str(ver), "X-Timestamp": str(ts)})

@@ -15,3 +15,6 @@ scrape_configs:
       - { targets: ["host.docker.internal:19011"], labels: { replica: b1, shard: shard-b } }
       - { targets: ["host.docker.internal:19012"], labels: { replica: b2, shard: shard-b } }
       - { targets: ["host.docker.internal:19013"], labels: { replica: b3, shard: shard-b } }
+  - job_name: autoscaled
+    file_sd_configs:
+      - files: ["/etc/prometheus/sd/*.json"]

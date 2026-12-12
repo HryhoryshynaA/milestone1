@@ -17,6 +17,12 @@ class Ring:
             self._owner[h(f"{shard_id}#{i}")] = shard_id
         self._points = sorted(self._owner)
 
+    def copy(self):
+        other = Ring(self.vnodes)
+        other._owner = dict(self._owner)
+        other._points = list(self._points)
+        return other
+
     def remove(self, shard_id):
         self._owner = {p: s for p, s in self._owner.items() if s != shard_id}
         self._points = sorted(self._owner)

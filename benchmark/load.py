@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import http.client
+import os
 import sys
 import threading
 import time
@@ -9,6 +10,8 @@ from urllib.parse import urlsplit
 coord, table, n, nthreads = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 u = urlsplit(coord)
 VALUE = b"x" * 100
+TOKEN = os.environ.get("KV_TOKEN", "")
+HEADERS = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
 latencies, failed = [], [0]
 lock = threading.Lock()
 
@@ -19,7 +22,7 @@ def worker(first):
     for i in range(first, n, nthreads):
         t = time.perf_counter()
         try:
-            c.request("POST", f"/tables/{table}/records/user{i}", body=VALUE)
+            c.request("POST", f"/tables/{table}/records/user{i}", body=VALUE, headers=HEADERS)
             r = c.getresponse()
             r.read()
             ok = r.status == 200

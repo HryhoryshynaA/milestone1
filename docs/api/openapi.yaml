@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KV coordinator API
-  version: "1.0"
+  version: "1.1"
   description: >-
     Register tables, then create, read, check, update and delete records.
     Values are opaque bytes (the request body). The partition key is the {pk} in the path.
@@ -10,6 +10,11 @@ info:
     M4: every write has a version stamp (X-Timestamp in microseconds, X-Writer). The leader keeps the write with the highest
     stamp (Last-Write-Wins, ADR-0012). A write that lost is answered 200 with X-Write-Applied false. Every response carries
     X-Trace-Id; send your own X-Trace-Id to follow a request through the logs. Every process serves GET /metrics (ADR-0011).
+    M5: when AUTH_SECRET is set the coordinator requires "Authorization: Bearer <token>" (ADR-0014). A missing, malformed, badly signed
+    or expired token is answered 401; a valid token without the needed scope or table is answered 403. /health, /version, /metrics,
+    /replicas and /shards/{id}/replicas need no token. Adding or removing a shard starts a background migration (ADR-0016).
+security:
+  - bearer: []
 paths:
   /tables:
     get: { summary: List tables, responses: { "200": { description: List of table definitions } } }
@@ -81,8 +86,21 @@ paths:
         "410": { description: The shard was removed }
   /shards:
     get:
-      summary: Shards with their replicas, key count, and each replica's applied log offset and read counter
+      summary: (scope cluster) Shards with their replicas, key count, and each replica's applied log offset and read counter
       responses: { "200": { description: Shards } }
+  /migration:
+    get:
+      summary: State of the background migration (idle, running or partial) with planned, moved and failed key counts. Scope cluster
+      responses: { "200": { description: Migration state }, "401": { description: Missing or invalid token }, "403": { description: Scope missing } }
+  /rebalance:
+    post:
+      summary: Start a migration of every key that is not on the shard that owns it now. Scope admin
+      responses: { "202": { description: Started }, "409": { description: A migration is already running } }
+  /version:
+    get:
+      summary: Build version, service name and start time
+      security: []
+      responses: { "200": { description: "{service, version, started_at}" } }
   /shards/{id}/replicas:
     get:
       summary: The replicas of one shard (a leader uses this to find its followers)
@@ -90,14 +108,19 @@ paths:
       responses: { "200": { description: Replicas }, "404": { description: Unknown shard } }
   /shards/{id}:
     delete:
-      summary: Remove a shard. Its keys are moved to the others first (through the leaders).
+      summary: Remove a shard from the ring and drain it in the background. The shard keeps serving reads until its keys are moved. Scope admin
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: "{id, moved}" }, "404": { description: Unknown shard }, "409": { description: Last shard } }
+      responses: { "202": { description: "{id, state: draining}" }, "404": { description: Unknown shard }, "409": { description: Last shard or a migration is running } }
   /metrics:
     get: { summary: Prometheus metrics of this process (latency histogram, request counters, gauges), responses: { "200": { description: Prometheus text format } } }
   /health:
-    get: { summary: Liveness, responses: { "200": { description: ok } } }
+    get:
+      summary: Health of this process. status UP or DEGRADED with version and uptime. Coordinator adds shards_in_ring and migration; replicas add role and applied offset
+      security: []
+      responses: { "200": { description: UP }, "503": { description: DEGRADED } }
 components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT, description: "HS256 token with claims sub, scopes, tables, iat, exp, jti. Mint with scripts/mint_token.py" }
   parameters:
     table: { name: table, in: path, required: true, schema: { type: string } }
     pk: { name: pk, in: path, required: true, schema: { type: string }, description: Partition key (URL-encoded) }

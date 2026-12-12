@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Runs a coordinator and 3 replicas per shard on this machine, then checks:
-replication, balanced quorum reads, follower catch-up, leader restart (durability), shard join and leave."""
 import http.client
 import json
 import os
@@ -16,7 +14,7 @@ TMP = tempfile.mkdtemp(prefix="kv-demo-")
 COORD_PORT = 18000
 COORD = f"http://127.0.0.1:{COORD_PORT}"
 PROCS, PORTS = {}, {}
-conn = http.client.HTTPConnection("127.0.0.1", COORD_PORT)   # one reused connection (macOS runs out of ports otherwise)
+conn = http.client.HTTPConnection("127.0.0.1", COORD_PORT)
 
 
 def spawn(name, script, **env):
@@ -100,6 +98,10 @@ def all_readable(expected):
     return bad
 
 
+def migration_idle():
+    return json.loads(req("GET", "/migration")[1])["state"] == "idle"
+
+
 def replicas_in_sync():
     return all(len({r["applied"] for r in s["replicas"]}) == 1 and None not in {r["applied"] for r in s["replicas"]}
                for s in shards())
@@ -118,7 +120,6 @@ try:
     print("PASS  API smoke test (CRUD + quorum read right after a write)")
     req("POST", "/tables", json.dumps({"name": "usertable"}).encode())
 
-    # 1. replication: every replica of a shard ends with the same log
     expected = {}
     for i in range(1000):
         expected[f"user{i}"] = f"value-{i}"
@@ -128,7 +129,6 @@ try:
         print(f"      {s['id']}: keys={s['keys']} applied per replica={[r['applied'] for r in s['replicas']]}")
     check(sum(s["keys"] for s in shards()) == 1000, "1000 writes committed, all replicas hold the same log")
 
-    # 2. reads are spread over all replicas (R=2 of N=3, rotating)
     before = {r["id"]: r["reads"] for s in shards() for r in s["replicas"]}
     for i in range(900):
         assert get(f"user{i % 1000}")[0] == 200
@@ -139,7 +139,6 @@ try:
         d = [delta[f"{letter}{i}"] for i in (1, 2, 3)]
         check(max(d) - min(d) <= 0.2 * max(d), f"shard-{letter}: read load is even over its 3 replicas {d}")
 
-    # 3. follower down: writes still commit (W=2), reads still work, the follower catches up on restart
     applied_before_kill = status_of("a3")["applied"]
     stop("a3")
     for i in range(1000, 1300):
@@ -153,7 +152,6 @@ try:
     missed = leader_applied - applied_before_kill
     check(st["received"] == missed, f"a3 recovered its own log, then received only the {missed} missed entries (not all {leader_applied})")
 
-    # 4. leader down: writes to its shard fail, reads work, restart keeps every committed write
     stop("a1")
     codes = []
     for i in range(1300, 1340):
@@ -173,15 +171,16 @@ try:
             expected[k] = f"value-{i}"
     check(all_readable(expected) == [], "after the leader restart nothing was lost and writes work again")
 
-    # 5. dynamic shards: a third shard joins, then one leaves
     start_shard("c", 19020)
     wait(lambda: len(shards()) == 3 and all(s["in_ring"] for s in shards()), "shard-c in the ring")
+    wait(migration_idle, "the background migration to finish")
     wait(replicas_in_sync, "replicas in sync after the join")
     wait(lambda: sum(s["keys"] for s in shards()) == len(expected), "key counts to settle")
     ks = {s["id"]: s["keys"] for s in shards()}
     check(ks["shard-c"] > 0 and all_readable(expected) == [], f"shard-c joined, keys moved {ks}, none lost or duplicated")
     st, body = req("DELETE", "/shards/shard-b")
-    print("      remove shard-b:", body.decode())
+    check(st == 202, f"remove shard-b is accepted and runs in the background: {body.decode()}")
+    wait(lambda: migration_idle() and all(s["id"] != "shard-b" for s in shards()), "shard-b to drain")
     wait(lambda: sum(s["keys"] for s in shards()) == len(expected), "key counts to settle")
     check(all_readable(expected) == [], "shard-b removed, all keys still readable")
     print("\nALL CHECKS PASSED")

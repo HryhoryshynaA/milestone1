@@ -9,6 +9,10 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "app"))
+import auth
+
+SECRET = os.environ.get("AUTH_SECRET", "")
 APP = os.path.join(ROOT, "app")
 TMP = "/tmp/kv-cluster"
 COORD_PORT = 18000
@@ -16,7 +20,7 @@ COORD = f"http://127.0.0.1:{COORD_PORT}"
 REPLICAS = {f"{s}{i}": (f"shard-{s}", 19000 + (0 if s == "a" else 10) + i, "leader" if i == 1 else "follower")
             for s in "ab" for i in (1, 2, 3)}
 PROCS = {}
-LOAD = {"on": True, "rate": float(os.environ.get("LOAD_RATE", "40"))}   # requests per second
+LOAD = {"on": True, "rate": float(os.environ.get("LOAD_RATE", "40"))}
 
 
 def spawn(name, script, **env):
@@ -31,7 +35,14 @@ def start_replica(name):
           COORDINATOR_URL=COORD, WRITE_QUORUM=2, REPLICATION_FACTOR=3, DATA_DIR=os.path.join(TMP, "data", name))
 
 
+def bearer(profile, tables=("*",)):
+    if not SECRET:
+        return {}
+    return {"Authorization": "Bearer " + auth.issue(SECRET, profile, auth.PROFILES[profile], tables)}
+
+
 def load_forever():
+    headers = bearer("benchmark")
     c = http.client.HTTPConnection("127.0.0.1", COORD_PORT, timeout=5)
     n = 0
     while True:
@@ -42,9 +53,9 @@ def load_forever():
         k = f"/tables/usertable/records/user{random.randint(0, 2000)}"
         try:
             if n % 4 == 0:
-                c.request("PUT", k, body=b"value-%d" % n)
+                c.request("PUT", k, body=b"value-%d" % n, headers=headers)
             else:
-                c.request("GET", k)
+                c.request("GET", k, headers=headers)
             c.getresponse().read()
         except Exception:
             c.close()
@@ -59,10 +70,9 @@ def main():
     time.sleep(4)
     c = http.client.HTTPConnection("127.0.0.1", COORD_PORT, timeout=5)
     for table in ("usertable", "agent"):
-        c.request("POST", "/tables", body=b'{"name":"%s"}' % table.encode())
+        c.request("POST", "/tables", body=b'{"name":"%s"}' % table.encode(), headers=bearer("admin"))
         c.getresponse().read()
     threading.Thread(target=load_forever, daemon=True).start()
-    print(__doc__)
     print("cluster is up. Metrics: curl localhost:18000/metrics   Cluster view: curl localhost:18000/shards")
     try:
         for line in sys.stdin:

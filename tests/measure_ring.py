@@ -1,10 +1,8 @@
-"""Numbers for ADR-0005: spread and data movement for different vnode counts.
-Averaged over 20 different sets of shard names, so one lucky or unlucky layout does not decide."""
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
-from ring import Ring  # noqa: E402
+from ring import Ring
 
 KEYS = [f"usertable/user{i}" for i in range(20000)]
 TRIALS = 20

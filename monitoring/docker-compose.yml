@@ -4,8 +4,9 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./sd:/etc/prometheus/sd:ro
     ports: ["9090:9090"]
-    extra_hosts: ["host.docker.internal:host-gateway"]   # lets the container reach the cluster running on your machine
+    extra_hosts: ["host.docker.internal:host-gateway"]
   grafana:
     image: grafana/grafana:11.2.0
     platform: linux/arm64

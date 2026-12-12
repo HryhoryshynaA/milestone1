@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import socket
 import threading
 import time
@@ -7,6 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import obs
+
+VERSION = os.environ.get("APP_VERSION", "dev")
+STARTED = time.time()
 
 
 class BaseHandler(BaseHTTPRequestHandler):
@@ -18,6 +22,11 @@ class BaseHandler(BaseHTTPRequestHandler):
 
     trace = "-"
     status = 0
+    principal = None
+    claims = None
+
+    def health(self):
+        return True, {}
 
     def body(self):
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
@@ -55,26 +64,41 @@ class BaseHandler(BaseHTTPRequestHandler):
 
     def dispatch(self, method):
         self.trace = self.headers.get("X-Trace-Id") or obs.new_trace_id()
-        if self.path == "/metrics":
+        self.principal = None
+        self.claims = None
+        path = self.path.split("?")[0]
+        if path == "/metrics":
             return self.send(200, obs.render())
+        if path == "/health":
+            ok, details = self.health()
+            return self.send(200 if ok else 503, {
+                "status": "UP" if ok else "DEGRADED",
+                "service": obs.SERVICE,
+                "version": VERSION,
+                "uptime_seconds": int(time.time() - STARTED),
+                **details,
+            })
+        if path == "/version":
+            return self.send(200, {"service": obs.SERVICE, "version": VERSION, "started_at": int(STARTED)})
         start = time.time()
         self.status = 500
         try:
             self.handle_any(method)
         finally:
             took = time.time() - start
-            if self.path != "/health":
-                route = obs.route_of(self.path)
-                obs.observe(method, route, self.status, took)
-                if obs.ACCESS_LOG or self.status >= 500:
-                    obs.log(
-                        "request",
-                        self.trace,
-                        method=method,
-                        route=route,
-                        status=self.status,
-                        ms=round(took * 1000, 2)
-                    )
+            route = obs.route_of(self.path)
+            obs.observe(method, route, self.status, took)
+            if obs.ACCESS_LOG or self.status >= 500:
+                extra = {"sub": self.principal} if self.principal else {}
+                obs.log(
+                    "request",
+                    self.trace,
+                    method=method,
+                    route=route,
+                    status=self.status,
+                    ms=round(took * 1000, 2),
+                    **extra
+                )
 
     def do_GET(self):
         self.dispatch("GET")

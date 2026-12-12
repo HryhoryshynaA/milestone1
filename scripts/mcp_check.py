@@ -13,8 +13,17 @@ from mcp.client.stdio import stdio_client
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COORD = os.environ.get("KV_COORDINATOR_URL", "http://localhost:18000")
 MODE = sys.argv[1] if len(sys.argv) > 1 else "full"
-SCOPES = "read,create,delete" if MODE == "full" else "read"
+PROFILE = {"full": "mcp-agent-delete", "readonly": "mcp-readonly"}.get(MODE, "mcp-agent")
+SECRET = os.environ.get("AUTH_SECRET", "")
+sys.path.insert(0, os.path.join(ROOT, "app"))
+import auth
+
+SCOPES = ",".join(auth.PROFILES[PROFILE])
 failed = []
+
+
+def token(profile=None, scopes=None, tables=("agent",), ttl=3600):
+    return auth.issue(SECRET, profile or "mcp-test", scopes or auth.PROFILES[profile], tables, ttl)
 
 
 def check(cond, msg):
@@ -31,11 +40,12 @@ async def call(s, tool, **args):
 
 async def main():
     try:
-        urllib.request.urlopen(urllib.request.Request(COORD + "/tables", data=b'{"name":"agent"}', method="POST"), timeout=5)
+        urllib.request.urlopen(urllib.request.Request(COORD + "/tables", data=b'{"name":"agent"}', method="POST",
+                                                      headers={"Authorization": "Bearer " + token(scopes=["admin"], tables=["*"])}), timeout=5)
     except Exception:
         pass
     params = StdioServerParameters(command=sys.executable, args=[os.path.join(ROOT, "mcp_server", "server.py")],
-                                   env={**os.environ, "KV_COORDINATOR_URL": COORD, "KV_SCOPES": SCOPES, "KV_ALLOWED_TABLES": "agent"})
+                                   env={**os.environ, "KV_COORDINATOR_URL": COORD, "KV_TOKEN": token(PROFILE)})
     async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
         tools = (await s.list_tools()).tools
@@ -70,9 +80,16 @@ async def main():
             err, t = await call(s, "kv_create", table="agent", key=k, value="x" * 70000)
             check(err and "limit" in t, "value over 64 KB is refused")
         err, t = await call(s, "kv_read", table="usertable", key="user1")
-        check(err and "not available to this agent" in t, f"a table that is not on the allow-list is refused -> {t[:75]}")
+        check(err and "not allowed for this token" in t, f"a table that is not on the allow-list is refused -> {t[:75]}")
         err, t = await call(s, "kv_read", table="agent", key="../shards")
         check(err and "invalid key" in t, "a key with path characters is refused")
+    forged = auth.issue("not-the-secret", "forger", ["read", "create", "delete"], ["agent"], 3600)
+    params = StdioServerParameters(command=sys.executable, args=[os.path.join(ROOT, "mcp_server", "server.py")],
+                                   env={**os.environ, "KV_COORDINATOR_URL": COORD, "KV_TOKEN": forged})
+    async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
+        await s.initialize()
+        err, t = await call(s, "kv_read", table="agent", key="anything")
+        check(err and "rejected the token" in t, f"a token signed with the wrong secret is rejected by the coordinator -> {t[:60]}")
     print("\nALL CHECKS PASSED" if not failed else f"\n{len(failed)} CHECK(S) FAILED")
     sys.exit(1 if failed else 0)
 

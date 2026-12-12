@@ -18,6 +18,17 @@ fresh_stack() {
   fi
 }
 
+auth_secret() {
+  local file="${KV_SECRET_FILE:-$HOME/.kv/auth-secret}"
+  if [[ -n "${AUTH_SECRET:-}" ]]; then printf '%s' "$AUTH_SECRET"; return; fi
+  if [[ -n "${CI:-}" ]]; then echo "set the AUTH_SECRET repository secret" >&2; exit 1; fi
+  if [[ ! -s "$file" ]]; then
+    mkdir -p "$(dirname "$file")"
+    (umask 077; openssl rand -hex 32 > "$file")
+  fi
+  cat "$file"
+}
+
 case "${1:-network}" in
   network)
     fresh_stack kv-network-static
@@ -53,7 +64,7 @@ case "${1:-network}" in
     # so they download the image with a pre-signed S3 URL and run `docker load`.
     URL=$(aws s3 presign "s3://$BUCKET/images/$VERSION.tgz" --expires-in 43200)
     OVERRIDES=(ImageUrl="$URL" Version="$VERSION" AllowedCidr="$ALLOWED_CIDR" EnableLoadGen="${ENABLE_LOADGEN:-false}"
-               ReadQuorum="${READ_QUORUM:-2}" WriteQuorum="${WRITE_QUORUM:-2}")
+               ReadQuorum="${READ_QUORUM:-2}" WriteQuorum="${WRITE_QUORUM:-2}" AuthSecret="$(auth_secret)")
     [[ -n "${KEY_NAME:-}" ]] && OVERRIDES+=(KeyName="$KEY_NAME")
     aws cloudformation deploy --stack-name kv-app-dynamic \
       --template-file "$ROOT/infra/cfn/app-dynamic.yaml" \
@@ -61,5 +72,8 @@ case "${1:-network}" in
       --no-fail-on-empty-changeset ${ROLE[@]+"${ROLE[@]}"}
     aws cloudformation describe-stacks --stack-name kv-app-dynamic \
       --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text ;;
-  *) echo "usage: $0 [network|iam|artifacts|app]"; exit 2 ;;
+  token)
+    shift
+    AUTH_SECRET="$(auth_secret)" python3 "$ROOT/scripts/mint_token.py" "$@" ;;
+  *) echo "usage: $0 [network|iam|artifacts|app|token --profile <name> [--tables t1,t2] [--ttl seconds]]"; exit 2 ;;
 esac
