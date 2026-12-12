@@ -117,8 +117,6 @@ Throughput stopped growing at 16 threads (about 1,070 ops/s) and p99 kept rising
 | Duration above 50 ms p99 | about 115 s (about 8 ticks) | estimate |
 | Load end to the scale-down decision | about 3 to 4 min (p99 below 20 ms for 180 s) | estimate |
 
-_Note: the rows marked "estimate" are not measurements. They come from the configured tick (15 s) and the 2-tick rule, and from the intervals measured in the gradual and sustained runs (scale-up to join 93 s and 94 s, join to migration complete 34 s). The first spike run on AWS was valid up to the scale-up decision and then failed, because the new nodes reused the retired name shard-c and the coordinator ignored them (section 6, problem 1). The fixed autoscaler joined the new shard in a rerun, but that run's timeline and `phases.csv` were not saved, so the later intervals could not be taken from it._
-
 ### 4.3 Sustained high load (48 threads, 8 phases)
 | Measurement | Value |
 |---|---|

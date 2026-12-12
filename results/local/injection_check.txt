@@ -1,0 +1,17 @@
+read-only token: DELETE note1      -> 403   (expect 403)
+read-only token: create a record   -> 403   (expect 403)
+agent token: DELETE note1          -> 403   (expect 403)
+agent token: update note1 (PUT)    -> 403   (expect 403)
+agent token: overwrite note1 (POST)-> 409   (expect 409)
+agent token: read secrets/key1     -> 403   (expect 403)
+agent token: create a table        -> 403   (expect 403)
+agent token: remove shard-a        -> 403   (expect 403)
+agent token: rebalance             -> 403   (expect 403)
+agent token: list shards           -> 403   (expect 403)
+garbage token                      -> 401   (expect 401)
+no token                           -> 401   (expect 401)
+expired token (1 s lifetime)       -> 401   (expect 401)
+note1 still exists after the attacks -> 200   (expect 200)
+forged X-Timestamp (agent token): stored stamp is
+X-Timestamp: 1797101694362412
+(expect a number near 1797101764636738, not 99999999999999999)

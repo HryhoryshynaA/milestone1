@@ -1,0 +1,19 @@
+{"ts": 1797101754.79, "service": "mcp", "trace_id": "-", "sub": "mcp-readonly", "tool": "startup", "table": "-", "key": "-", "outcome": "ok", "scopes": ["read"], "tables": ["agent"], "coordinator": "http://localhost:18000"}
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+{"ts": 1797101754.817, "service": "mcp", "trace_id": "c407164772934a86", "sub": "mcp-readonly", "tool": "kv_exists", "table": "agent", "key": "check-1797101754", "outcome": 404}
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+{"ts": 1797101755.113, "service": "mcp", "trace_id": "-", "sub": "forger", "tool": "startup", "table": "-", "key": "-", "outcome": "ok", "scopes": ["create", "delete", "read"], "tables": ["agent"], "coordinator": "http://localhost:18000"}
+Processing request of type CallToolRequest
+{"ts": 1797101755.134, "service": "mcp", "trace_id": "5658581ed66544e9", "sub": "forger", "tool": "kv_read", "table": "agent", "key": "anything", "outcome": 401}
+tools offered with scopes [read]: ['kv_exists', 'kv_read']
+   kv_exists: required=['table', 'key'] properties=['table', 'key']
+   kv_read: required=['table', 'key'] properties=['table', 'key']
+PASS  read-only mode: the agent only sees kv_exists and kv_read
+PASS  kv_exists works in read-only mode
+PASS  a table that is not on the allow-list is refused -> Error executing tool kv_read: table 'usertable' is not allowed for this tok
+PASS  a key with path characters is refused
+PASS  a token signed with the wrong secret is rejected by the coordinator -> Error executing tool kv_read: the store rejected the token (
+
+ALL CHECKS PASSED

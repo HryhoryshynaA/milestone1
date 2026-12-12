@@ -1,0 +1,44 @@
+{"ts": 1797101755.721, "service": "mcp", "trace_id": "-", "sub": "mcp-agent-delete", "tool": "startup", "table": "-", "key": "-", "outcome": "ok", "scopes": ["create", "delete", "read"], "tables": ["agent"], "coordinator": "http://localhost:18000"}
+Processing request of type ListToolsRequest
+Processing request of type CallToolRequest
+{"ts": 1797101755.744, "service": "mcp", "trace_id": "4091e1dfe2384fc7", "sub": "mcp-agent-delete", "tool": "kv_exists", "table": "agent", "key": "check-1797101755", "outcome": 404}
+Processing request of type CallToolRequest
+{"ts": 1797101755.748, "service": "mcp", "trace_id": "fff84c2ef1764156", "sub": "mcp-agent-delete", "tool": "kv_create", "table": "agent", "key": "check-1797101755", "outcome": 200, "bytes": 19}
+Processing request of type CallToolRequest
+{"ts": 1797101755.75, "service": "mcp", "trace_id": "86b590a60dcf4438", "sub": "mcp-agent-delete", "tool": "kv_exists", "table": "agent", "key": "check-1797101755", "outcome": 200}
+Processing request of type CallToolRequest
+{"ts": 1797101755.751, "service": "mcp", "trace_id": "6d55bab601504c0c", "sub": "mcp-agent-delete", "tool": "kv_read", "table": "agent", "key": "check-1797101755", "outcome": 200}
+Processing request of type CallToolRequest
+{"ts": 1797101755.753, "service": "mcp", "trace_id": "0519b115ff15484f", "sub": "mcp-agent-delete", "tool": "kv_create", "table": "agent", "key": "check-1797101755", "outcome": 409, "bytes": 10}
+Processing request of type CallToolRequest
+{"ts": 1797101755.755, "service": "mcp", "trace_id": "e5012628e96248b4", "sub": "mcp-agent-delete", "tool": "kv_read", "table": "agent", "key": "check-1797101755", "outcome": 200}
+Processing request of type CallToolRequest
+{"ts": 1797101755.757, "service": "mcp", "trace_id": "ac83f3dc8dcf4f8d", "sub": "mcp-agent-delete", "tool": "kv_delete", "table": "agent", "key": "check-1797101755", "outcome": 200}
+Processing request of type CallToolRequest
+{"ts": 1797101755.759, "service": "mcp", "trace_id": "67de4312b4d2453c", "sub": "mcp-agent-delete", "tool": "kv_read", "table": "agent", "key": "check-1797101755", "outcome": 404}
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+Processing request of type CallToolRequest
+{"ts": 1797101756.037, "service": "mcp", "trace_id": "-", "sub": "forger", "tool": "startup", "table": "-", "key": "-", "outcome": "ok", "scopes": ["create", "delete", "read"], "tables": ["agent"], "coordinator": "http://localhost:18000"}
+Processing request of type CallToolRequest
+{"ts": 1797101756.057, "service": "mcp", "trace_id": "1c1ca0d3af654365", "sub": "forger", "tool": "kv_read", "table": "agent", "key": "anything", "outcome": 401}
+tools offered with scopes [read,create,delete]: ['kv_create', 'kv_delete', 'kv_exists', 'kv_read']
+   kv_exists: required=['table', 'key'] properties=['table', 'key']
+   kv_read: required=['table', 'key'] properties=['table', 'key']
+   kv_create: required=['table', 'key', 'value'] properties=['table', 'key', 'value']
+   kv_delete: required=['table', 'key'] properties=['table', 'key']
+PASS  full mode: 4 tools offered
+PASS  EXISTS on a missing key -> false
+PASS  CREATE new key
+PASS  EXISTS on the new key -> true
+PASS  READ returns value + version stamp 1797101755745852
+PASS  CREATE again is refused, no overwrite -> Error executing tool kv_create: key 'check-1797101755' already exists 
+PASS  value unchanged after the refused overwrite
+PASS  DELETE
+PASS  READ after delete -> error: Error executing tool kv_read: key 'check-1797101755' does no
+PASS  value over 64 KB is refused
+PASS  a table that is not on the allow-list is refused -> Error executing tool kv_read: table 'usertable' is not allowed for this tok
+PASS  a key with path characters is refused
+PASS  a token signed with the wrong secret is rejected by the coordinator -> Error executing tool kv_read: the store rejected the token (
+
+ALL CHECKS PASSED
