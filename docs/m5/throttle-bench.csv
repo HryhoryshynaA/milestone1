@@ -1,0 +1,5 @@
+label,mode,instances,threads_total,quota_rps,sent_rps,ok_rps,throttled,throttled_share,errors
+polite,polite,1,4,200.0,214.5,214.5,0,0.0,0
+polite,polite,4,16,200.0,214.4,214.4,0,0.0,0
+polite,polite,8,32,200.0,213.9,213.9,0,0.0,0
+naive,naive,4,16,200.0,2783.8,226.5,38385,0.919,0

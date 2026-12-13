@@ -33,7 +33,7 @@ def _sign(secret, signing_input):
     return _b64e(hmac.new(secret.encode(), signing_input.encode(), hashlib.sha256).digest())
 
 
-def issue(secret, sub, scopes, tables=("*",), ttl=28800, now=None):
+def issue(secret, sub, scopes, tables=("*",), ttl=28800, now=None, rps=None, burst=None):
     unknown = set(scopes) - set(SCOPES)
     if unknown:
         raise ValueError(f"unknown scopes: {sorted(unknown)}")
@@ -48,6 +48,11 @@ def issue(secret, sub, scopes, tables=("*",), ttl=28800, now=None):
         "exp": issued + int(ttl),
         "jti": uuid.uuid4().hex[:12],
     }
+    if rps is not None:
+        if float(rps) <= 0 or (burst is not None and int(burst) < 1):
+            raise ValueError("rps must be positive and burst at least 1")
+        claims["rps"] = float(rps)
+        claims["burst"] = int(burst) if burst is not None else max(1, int(float(rps)))
     head = _b64e(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     body = _b64e(json.dumps(claims, separators=(",", ":")).encode())
     return f"{head}.{body}.{_sign(secret, head + '.' + body)}"

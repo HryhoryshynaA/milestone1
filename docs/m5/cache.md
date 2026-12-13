@@ -1,29 +1,7 @@
-# Read cache (bonus ADV-2)
+# Read cache
  
-Design and trade-offs: `docs/adr/0018-read-cache.md`. Code: `app/cache.py`, the read and write paths in `app/coordinator.py`. Tests: `tests/test_cache.py`.
- 
-## How to run
-```bash
-export AUTH_SECRET=$(cat /tmp/kv-local-secret)
-CACHE_MAX_ENTRIES=500 CACHE_TTL_SECONDS=5 LOAD_RATE=1 python3 scripts/run_cluster.py
-```
-With `CACHE_MAX_ENTRIES` unset or 0 the cache is off and the coordinator answers exactly as before.
- 
-Check that it works:
-```bash
-curl -si -H "Authorization: Bearer $TOKEN" localhost:18000/tables/agent/records/k | grep -i x-cache
-curl -s localhost:18000/metrics | grep kv_cache
-```
-The first read of a key shows `X-Cache: MISS`, the second `X-Cache: HIT`. After a `PUT` or `DELETE` of the key the next read is a `MISS` again.
- 
-## Benchmark
-`benchmark/cache_bench.py` loads the keys, then runs closed-loop threads for a fixed time and prints one JSON line (and appends to a CSV):
-```bash
-KV_TOKEN=$BENCH python3 benchmark/cache_bench.py --label cache_on --dist zipf --writes 0.05 --seconds 30 --csv results/local/cache.csv
-```
-Options: `--dist zipf|uniform` (skewed or even key choice), `--writes` (share of updates), `--threads`, `--keys`. Run the same commands against a cluster started with the cache off and on, and compare the lines.
- 
-## Results (MacBook, local cluster, 16 threads, 2,000 keys, cache of 500 entries, TTL 5 s, 30 s per run, one run each)
+
+## Results
 Raw data: `cache-bench.csv`. The load generator and the cluster run on the same machine, so the numbers are relative, not absolute. The zipf run with 5% writes and the cache off was done twice (3,905 and 3,787 ops/s), which shows the run-to-run noise of about 3% in throughput and about 0.7 ms in p99.
  
 | Workload | Cache | ops/s | read p50 | read p95 | read p99 | hit ratio |

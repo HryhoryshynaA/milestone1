@@ -55,6 +55,16 @@ Parameters:
     Default: 5
     MinValue: 1
     Description: Seconds a cached record may be served before it is read from the shard again.
+  RateLimitRps:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Default quota in requests per second for every client without its own quota in the token (ADR-0019). 0 turns the default limit off.
+  RateLimitBurst:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Requests a client may send at once. 0 means one second of RateLimitRps.
   AuthSecret:
     Type: String
     NoEcho: true
@@ -126,6 +136,7 @@ Resources:
             -v /var/lib/kv/coordinator:/data -e PORT=8000 -e TABLES_FILE=/data/tables.json \
             -e READ_QUORUM=${ReadQuorum} -e AUTH_SECRET='${AuthSecret}' -e APP_VERSION=${Version} \
             -e CACHE_MAX_ENTRIES=${CacheMaxEntries} -e CACHE_TTL_SECONDS=${CacheTtlSeconds} \
+            -e RATE_LIMIT_RPS=${RateLimitRps} -e RATE_LIMIT_BURST=${RateLimitBurst} \
             kv-app:current python3 coordinator.py
 
   Node1:

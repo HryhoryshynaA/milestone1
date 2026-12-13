@@ -13,6 +13,8 @@ def main():
     p.add_argument("--tables", default="*", help="comma separated table names, or *")
     p.add_argument("--sub")
     p.add_argument("--ttl", type=int, default=28800, help="lifetime in seconds")
+    p.add_argument("--rps", type=float, help="requests per second this token may use (rate limit quota)")
+    p.add_argument("--burst", type=int, help="requests this token may send at once (default: one second of rps)")
     a = p.parse_args()
     secret = os.environ.get("AUTH_SECRET", "")
     if not secret:
@@ -25,7 +27,7 @@ def main():
         sys.exit("give --profile or --scopes")
     tables = [t.strip() for t in a.tables.split(",") if t.strip()]
     sub = a.sub or a.profile or "custom"
-    print(auth.issue(secret, sub, scopes, tables, a.ttl))
+    print(auth.issue(secret, sub, scopes, tables, a.ttl, rps=a.rps, burst=a.burst))
 
 
 main()

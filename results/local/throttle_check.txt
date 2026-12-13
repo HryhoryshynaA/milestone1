@@ -1,0 +1,12 @@
+PASS  the noisy client (5 req/s, burst 10) gets 10 of 15 requests through at once
+PASS  the others are answered 429 (5 of 15)
+PASS  429 carries Retry-After: 1
+PASS  429 carries X-RateLimit-Limit 10 and X-RateLimit-Remaining 0
+PASS  a second client with its own quota is not affected by the noisy one
+PASS  a token without a quota is never limited
+PASS  /health is not limited
+PASS  rejected requests are counted per client in /metrics
+PASS  the noisy client is served again after Retry-After (1 s)
+PASS  a token with a changed quota is rejected (401), the quota is signed
+
+ALL CHECKS PASSED

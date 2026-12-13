@@ -1,6 +1,7 @@
 import http.client
 import itertools
 import json
+import math
 import os
 import re
 import threading
@@ -11,6 +12,7 @@ from urllib.parse import quote, unquote
 import auth
 import obs
 from cache import ReadCache
+from ratelimit import TokenBuckets
 from common import BaseHandler, Client, serve
 from ring import Ring
 
@@ -24,6 +26,10 @@ AUTH_SECRET = os.environ.get("AUTH_SECRET", "")
 R = int(os.environ.get("READ_QUORUM", "2"))
 SHARDS = {}
 RETIRED = set()
+LIMITER = TokenBuckets()
+RATE_LIMIT_RPS = float(os.environ.get("RATE_LIMIT_RPS", "0"))
+RATE_LIMIT_BURST = int(os.environ.get("RATE_LIMIT_BURST", "0"))
+CLIENT_LABEL = re.compile(r"[^A-Za-z0-9_.:@-]")
 CACHE = ReadCache(int(os.environ.get("CACHE_MAX_ENTRIES", "0")), float(os.environ.get("CACHE_TTL_SECONDS", "5")),
                   int(os.environ.get("CACHE_MAX_VALUE_BYTES", "4096")))
 TABLES = {}
@@ -270,6 +276,42 @@ def collect():
 
 
 class Coordinator(BaseHandler):
+    rate_headers = None
+
+    def send(self, code, data=b"", headers=None):
+        if self.rate_headers:
+            headers = {**self.rate_headers, **(headers or {})}
+        super().send(code, data, headers)
+
+    def quota(self):
+        claims = self.claims or {}
+        try:
+            rps = float(claims["rps"]) if "rps" in claims else RATE_LIMIT_RPS
+            burst = int(claims["burst"]) if "burst" in claims else RATE_LIMIT_BURST
+        except (TypeError, ValueError):
+            return None
+        if rps <= 0:
+            return None
+        return rps, burst if burst >= 1 else max(1, int(rps))
+
+    def throttle(self):
+        quota = self.quota()
+        if quota is None:
+            return True
+        key = self.principal or self.client_address[0]
+        label = CLIENT_LABEL.sub("_", key)[:64]
+        d = LIMITER.take(key, *quota)
+        self.rate_headers = {"X-RateLimit-Limit": str(d.limit), "X-RateLimit-Remaining": str(d.remaining),
+                             "X-RateLimit-Reset": str(math.ceil(d.reset))}
+        if d.allowed:
+            obs.inc("kv_ratelimit_allowed_total", client=label)
+            return True
+        obs.inc("kv_ratelimit_rejected_total", client=label)
+        wait = max(1, math.ceil(d.retry_after))
+        self.rate_headers["Retry-After"] = str(wait)
+        self.send(429, {"error": "rate limit exceeded", "retry_after_seconds": wait})
+        return False
+
     def health(self):
         in_ring = len(RING.shards())
         return in_ring > 0, {"shards_in_ring": in_ring, "migration": MIGRATION["state"]}
@@ -296,6 +338,7 @@ class Coordinator(BaseHandler):
         return True
 
     def handle_any(self, method):
+        self.rate_headers = None
         try:
             raw = self.body()
             path = self.path.split("?")[0]
@@ -382,6 +425,8 @@ class Coordinator(BaseHandler):
     def record(self, method, table, pk, raw):
         if method not in ("GET", "HEAD", "POST", "PUT", "DELETE"):
             return self.send(405, {"error": "method not allowed"})
+        if not self.throttle():
+            return
         if table not in TABLES:
             return self.send(404, {"error": "unknown table"})
         key = f"{table}/{pk}"
