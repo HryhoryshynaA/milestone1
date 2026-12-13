@@ -13,6 +13,10 @@ VERSION = os.environ.get("APP_VERSION", "dev")
 STARTED = time.time()
 
 
+class BodyTooLarge(Exception):
+    pass
+
+
 class BaseHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
@@ -28,13 +32,15 @@ class BaseHandler(BaseHTTPRequestHandler):
     def health(self):
         return True, {}
 
-    def body(self):
+    def body(self, limit=None):
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
-            return self._read_chunked()
+            return self._read_chunked(limit)
         n = int(self.headers.get("Content-Length") or 0)
+        if limit is not None and n > limit:
+            raise BodyTooLarge(limit)
         return self.rfile.read(n) if n else b""
 
-    def _read_chunked(self):
+    def _read_chunked(self, limit=None):
         data = b""
         while True:
             size = int(self.rfile.readline(1024).split(b";")[0].strip() or b"0", 16)
@@ -42,6 +48,8 @@ class BaseHandler(BaseHTTPRequestHandler):
                 while self.rfile.readline(1024).strip():
                     pass
                 return data
+            if limit is not None and len(data) + size > limit:
+                raise BodyTooLarge(limit)
             data += self.rfile.read(size)
             self.rfile.readline(4)
 

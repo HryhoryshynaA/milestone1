@@ -47,6 +47,8 @@ paths:
     get:
       summary: READ - quorum read, returns the newest version among R replicas (headers X-Version = log offset, X-Timestamp = write time of that version). When the read cache is on (ADR-0018) the response also has X-Cache = HIT or MISS
       responses:
+        "400": { description: The key is empty, longer than MAX_KEY_LENGTH (256) or contains control characters }
+        "413": { description: The request body is larger than MAX_BODY_BYTES (1 MiB); the connection is closed }
         "429": { description: The client used up its quota (ADR-0019). Headers Retry-After (seconds), X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset }
         "503": { description: Fewer than R replicas answered }
         "200": { description: The value (header X-Version = log offset of the last write), content: { application/octet-stream: { schema: { type: string, format: binary } } } }

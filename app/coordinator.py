@@ -13,7 +13,7 @@ import auth
 import obs
 from cache import ReadCache
 from ratelimit import TokenBuckets
-from common import BaseHandler, Client, serve
+from common import BaseHandler, BodyTooLarge, Client, serve
 from ring import Ring
 
 RING = Ring(int(os.environ.get("VNODES", "128")))
@@ -37,6 +37,9 @@ DOWN = {}
 RR = {}
 LOCK = threading.RLock()
 TABLES_FILE = os.environ.get("TABLES_FILE", "tables.json")
+MAX_BODY_BYTES = int(os.environ.get("MAX_BODY_BYTES", str(1024 * 1024)))
+MAX_KEY_LENGTH = int(os.environ.get("MAX_KEY_LENGTH", "256"))
+KEY_RE = re.compile(r"[^\x00-\x1f\x7f]{1,%d}" % MAX_KEY_LENGTH)
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 CLIENT = Client(timeout=3)
 WRITE_CLIENT = Client(timeout=10)
@@ -340,7 +343,7 @@ class Coordinator(BaseHandler):
     def handle_any(self, method):
         self.rate_headers = None
         try:
-            raw = self.body()
+            raw = self.body(MAX_BODY_BYTES)
             path = self.path.split("?")[0]
             if not self.authorize(method, path):
                 return
@@ -374,6 +377,9 @@ class Coordinator(BaseHandler):
                         return self.send(404, {"error": "unknown shard"})
                     return self.send(202, remove_shard(parts[2]))
             self.send(404, {"error": "not found"})
+        except BodyTooLarge:
+            self.close_connection = True
+            self.send(413, {"error": f"body larger than {MAX_BODY_BYTES} bytes"})
         except ValueError as e:
             self.send(409, {"error": str(e)})
         except (OSError, http.client.HTTPException) as e:
@@ -429,6 +435,8 @@ class Coordinator(BaseHandler):
             return
         if table not in TABLES:
             return self.send(404, {"error": "unknown table"})
+        if not KEY_RE.fullmatch(pk):
+            return self.send(400, {"error": f"key must be 1-{MAX_KEY_LENGTH} characters without control characters"})
         key = f"{table}/{pk}"
         with LOCK:
             try:
