@@ -45,7 +45,7 @@ paths:
       summary: EXISTS - is there a value for this key?
       responses: { "200": { description: Present }, "404": { description: Absent } }
     get:
-      summary: READ - quorum read, returns the newest version among R replicas (headers X-Version = log offset, X-Timestamp = write time of that version)
+      summary: READ - quorum read, returns the newest version among R replicas (headers X-Version = log offset, X-Timestamp = write time of that version). When the read cache is on (ADR-0018) the response also has X-Cache = HIT or MISS
       responses:
         "503": { description: Fewer than R replicas answered }
         "200": { description: The value (header X-Version = log offset of the last write), content: { application/octet-stream: { schema: { type: string, format: binary } } } }

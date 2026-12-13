@@ -64,7 +64,7 @@ case "${1:-network}" in
     # so they download the image with a pre-signed S3 URL and run `docker load`.
     URL=$(aws s3 presign "s3://$BUCKET/images/$VERSION.tgz" --expires-in 43200)
     OVERRIDES=(ImageUrl="$URL" Version="$VERSION" AllowedCidr="$ALLOWED_CIDR" EnableLoadGen="${ENABLE_LOADGEN:-false}"
-               ReadQuorum="${READ_QUORUM:-2}" WriteQuorum="${WRITE_QUORUM:-2}" AuthSecret="$(auth_secret)")
+               ReadQuorum="${READ_QUORUM:-2}" WriteQuorum="${WRITE_QUORUM:-2}" CacheMaxEntries="${CACHE_MAX_ENTRIES:-0}" CacheTtlSeconds="${CACHE_TTL_SECONDS:-5}" AuthSecret="$(auth_secret)")
     [[ -n "${KEY_NAME:-}" ]] && OVERRIDES+=(KeyName="$KEY_NAME")
     aws cloudformation deploy --stack-name kv-app-dynamic \
       --template-file "$ROOT/infra/cfn/app-dynamic.yaml" \

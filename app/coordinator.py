@@ -10,6 +10,7 @@ from urllib.parse import quote, unquote
 
 import auth
 import obs
+from cache import ReadCache
 from common import BaseHandler, Client, serve
 from ring import Ring
 
@@ -23,6 +24,8 @@ AUTH_SECRET = os.environ.get("AUTH_SECRET", "")
 R = int(os.environ.get("READ_QUORUM", "2"))
 SHARDS = {}
 RETIRED = set()
+CACHE = ReadCache(int(os.environ.get("CACHE_MAX_ENTRIES", "0")), float(os.environ.get("CACHE_TTL_SECONDS", "5")),
+                  int(os.environ.get("CACHE_MAX_VALUE_BYTES", "4096")))
 TABLES = {}
 DOWN = {}
 RR = {}
@@ -262,6 +265,7 @@ def collect():
     lines += obs.gauge_lines("kv_migration_keys_total", "Keys to move in the current or last migration", [({}, mig["total"])])
     lines += obs.gauge_lines("kv_migration_keys_moved", "Keys moved so far in the current or last migration", [({}, mig["moved"])])
     lines += obs.gauge_lines("kv_migration_keys_failed", "Keys that could not be moved in the current or last migration", [({}, mig["failed"])])
+    lines += obs.gauge_lines("kv_cache_entries", "Records held in the coordinator read cache", [({}, CACHE.size())])
     return lines
 
 
@@ -406,13 +410,32 @@ class Coordinator(BaseHandler):
                 if existing[1] == 200:
                     return self.send(409, b"key exists")
             body = raw if method != "DELETE" else None
-            status, h, data = WRITE_CLIENT.request(leader, method, path, body, hdr)
-            if method == "DELETE" and old:
-                old_status, _, _ = WRITE_CLIENT.request(old_leader, "DELETE", path, None, hdr)
-                if status == 404 and old_status == 200:
-                    status, data = 200, b""
+            try:
+                status, h, data = WRITE_CLIENT.request(leader, method, path, body, hdr)
+                if method == "DELETE" and old:
+                    old_status, _, _ = WRITE_CLIENT.request(old_leader, "DELETE", path, None, hdr)
+                    if status == 404 and old_status == 200:
+                        status, data = 200, b""
+            finally:
+                CACHE.invalidate(key)
             return self.send(status, data, {"X-Timestamp": hdr["X-Timestamp"],
                                             "X-Write-Applied": h.get("x-write-applied", "true") if status == 200 else "false"})
+        use_cache = method == "GET" and CACHE.enabled
+        token = None
+        if use_cache:
+            hit = CACHE.get(key)
+            if hit is not None:
+                obs.inc("kv_cache_hits_total")
+                return self.send(200, hit[0], {"X-Version": str(hit[1]), "X-Timestamp": str(hit[2]), "X-Cache": "HIT"})
+            obs.inc("kv_cache_misses_total")
+            token = CACHE.begin(key)
+        try:
+            return self.read_record(sid, urls, old, old_urls, path, key, token)
+        finally:
+            if token is not None:
+                CACHE.end(key, token)
+
+    def read_record(self, sid, urls, old, old_urls, path, key, token):
         best = quorum_read(sid, urls, path, self.trace)
         if best is None:
             return self.send(503, {"error": f"fewer than {R} replicas answered"})
@@ -421,8 +444,14 @@ class Coordinator(BaseHandler):
             if fallback is not None and fallback[1] == 200:
                 best = fallback
         (ts, ver), status, data = best
-        self.send(200 if status == 200 else 404, data if status == 200 else b"",
-                  {"X-Version": str(ver), "X-Timestamp": str(ts)})
+        headers = {"X-Version": str(ver), "X-Timestamp": str(ts)}
+        if token is not None:
+            headers["X-Cache"] = "MISS"
+            if status == 200:
+                evicted = CACHE.put(key, token, data, ver, ts)
+                if evicted:
+                    obs.inc("kv_cache_evictions_total", evicted)
+        self.send(200 if status == 200 else 404, data if status == 200 else b"", headers)
 
 
 if __name__ == "__main__":

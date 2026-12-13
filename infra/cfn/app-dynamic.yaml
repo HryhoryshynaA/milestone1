@@ -45,6 +45,16 @@ Parameters:
     Default: "2"
     AllowedValues: ["1", "2", "3"]
     Description: W, replicas (leader included) that must hold a write before it commits.
+  CacheMaxEntries:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Records kept in the coordinator read cache (ADR-0018). 0 turns the cache off.
+  CacheTtlSeconds:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    Description: Seconds a cached record may be served before it is read from the shard again.
   AuthSecret:
     Type: String
     NoEcho: true
@@ -115,6 +125,7 @@ Resources:
           docker run -d --name coordinator --restart unless-stopped --network host \
             -v /var/lib/kv/coordinator:/data -e PORT=8000 -e TABLES_FILE=/data/tables.json \
             -e READ_QUORUM=${ReadQuorum} -e AUTH_SECRET='${AuthSecret}' -e APP_VERSION=${Version} \
+            -e CACHE_MAX_ENTRIES=${CacheMaxEntries} -e CACHE_TTL_SECONDS=${CacheTtlSeconds} \
             kv-app:current python3 coordinator.py
 
   Node1:

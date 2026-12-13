@@ -1,0 +1,8 @@
+label,dist,writes,threads,ops_s,read_p50_ms,read_p95_ms,read_p99_ms,hit_ratio,errors
+cache_on,zipf,0.05,16,7122.8,1.7,4.88,6.9,0.765,0
+cache_off,zipf,0.05,16,3904.6,3.95,6.08,7.89,nan,0
+cache_off,zipf,0.05,16,3786.6,4.0,6.37,8.64,nan,0
+cache_off,uniform,0.05,16,3936.9,3.95,6.01,7.52,nan,0
+cache_off,zipf,0.5,16,3961.1,4.25,7.17,9.26,nan,0
+cache_on,uniform,0.05,16,4518.8,3.61,5.92,7.66,0.248,0
+cache_on,zipf,0.5,16,4633.3,3.38,6.66,8.31,0.365,0
