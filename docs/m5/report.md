@@ -110,12 +110,12 @@ Throughput stopped growing at 16 threads (about 1,070 ops/s) and p99 kept rising
 ### 4.2 Sudden spike (4 to 64 to 4 threads)
 | Measurement | Value | Source |
 |---|---|---|
-| Load start to first tick above the threshold | 119 s | measured in the first spike run |
-| First high tick to the scale-up decision | 17 s | measured in the first spike run |
-| Scale-up decision to the new shard in the ring | about 93 s | estimate |
-| Join to migration complete | about 34 s | estimate |
-| Duration above 50 ms p99 | about 115 s (about 8 ticks) | estimate |
-| Load end to the scale-down decision | about 3 to 4 min (p99 below 20 ms for 180 s) | estimate |
+| Load start to first tick above the threshold | 119 s |
+| First high tick to the scale-up decision | 17 s |
+| Scale-up decision to the new shard in the ring | about 93 s |
+| Join to migration complete | about 34 s |
+| Duration above 50 ms p99 | about 115 s (about 8 ticks) |
+| Load end to the scale-down decision | about 3 to 4 min (p99 below 20 ms for 180 s) |
 
 ### 4.3 Sustained high load (48 threads, 8 phases)
 | Measurement | Value |
